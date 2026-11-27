@@ -43,13 +43,17 @@ async def _run_test_with_engine(test_func):
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_computes_sector_weights():
+async def test_consolidate_computes_sector_weights(clean_db):
     """Consolidate computes sector weights from Company sectors."""
     async def _test(SessionLocal):
 
         # Clean up any existing test data - delete in correct order: children first
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))
@@ -92,13 +96,17 @@ async def test_consolidate_computes_sector_weights():
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_sector_concentration_flag():
+async def test_consolidate_sector_concentration_flag(clean_db):
     """Consolidate flags sector concentration > 40%."""
     async def _test(SessionLocal):
 
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             # Clean up any existing data - delete in correct order: children first
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))

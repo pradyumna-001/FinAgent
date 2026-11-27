@@ -43,13 +43,14 @@ async def _run_test_with_engine(test_func):
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_computes_sector_weights():
+async def test_consolidate_computes_sector_weights(clean_db):
     """Consolidate computes sector weights from Company sectors."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
         from app.graph.state import create_initial_state_multi
 
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             tickers_data = [
                 ("PETR4", "Petrobras", "Energy"),
                 ("VALE3", "Vale", "Materials"),
@@ -57,6 +58,9 @@ async def test_consolidate_computes_sector_weights():
             ]
             # Clean up in correct order: children first - delete ALL to avoid conflicts between tests
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))
@@ -96,13 +100,14 @@ async def test_consolidate_computes_sector_weights():
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_sector_concentration_flag():
+async def test_consolidate_sector_concentration_flag(clean_db):
     """Consolidate flags sector concentration > 40%."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
         from app.graph.state import create_initial_state_multi
 
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             tickers_data = [
                 ("PETR4", "Petrobras", "Energy"),
                 ("RECV3", "PetroReconcavo", "Energy"),
@@ -111,6 +116,9 @@ async def test_consolidate_sector_concentration_flag():
             ]
             # Clean up in correct order: children first - delete ALL to avoid conflicts between tests
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))
@@ -150,13 +158,14 @@ async def test_consolidate_sector_concentration_flag():
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_no_concentration_flag_under_40():
+async def test_consolidate_no_concentration_flag_under_40(clean_db):
     """No concentration flag when all sectors under 40%."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
         from app.graph.state import create_initial_state_multi
 
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             tickers_data = [
                 ("PETR4", "Petrobras", "Energy"),
                 ("VALE3", "Vale", "Materials"),
@@ -165,6 +174,9 @@ async def test_consolidate_no_concentration_flag_under_40():
             ]
             # Clean up in correct order: children first - delete ALL to avoid conflicts between tests
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))
@@ -201,7 +213,7 @@ async def test_consolidate_no_concentration_flag_under_40():
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_stale_data_flag():
+async def test_consolidate_stale_data_flag(clean_db):
     """Consolidate flags stale tickers (>24h old data)."""
     async def _test(SessionLocal):
         from datetime import UTC, datetime, timedelta
@@ -210,12 +222,16 @@ async def test_consolidate_stale_data_flag():
         from app.graph.state import create_initial_state_multi
 
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             tickers_data = [
                 ("PETR4", "Petrobras", "Energy"),
                 ("VALE3", "Vale", "Materials"),
             ]
             # Clean up in correct order: children first - delete ALL to avoid conflicts between tests
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))
@@ -262,7 +278,7 @@ async def test_consolidate_stale_data_flag():
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_no_stale_flag_when_all_fresh():
+async def test_consolidate_no_stale_flag_when_all_fresh(clean_db):
     """No stale data flag when all data is fresh."""
     async def _test(SessionLocal):
         from datetime import UTC, datetime, timedelta
@@ -271,12 +287,16 @@ async def test_consolidate_no_stale_flag_when_all_fresh():
         from app.graph.state import create_initial_state_multi
 
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             tickers_data = [
                 ("PETR4", "Petrobras", "Energy"),
                 ("VALE3", "Vale", "Materials"),
             ]
             # Clean up in correct order: children first - delete ALL to avoid conflicts between tests
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))
@@ -320,7 +340,7 @@ async def test_consolidate_no_stale_flag_when_all_fresh():
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_empty_tickers():
+async def test_consolidate_empty_tickers(clean_db):
     """Consolidate handles empty tickers gracefully."""
     state = create_initial_state_multi(
         manager_id=999,
@@ -339,18 +359,22 @@ async def test_consolidate_empty_tickers():
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_consolidate_unknown_sector():
+async def test_consolidate_unknown_sector(clean_db):
     """Consolidate handles unknown sectors."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
         from app.graph.state import create_initial_state_multi
 
         async with SessionLocal() as session:
+            from app.db.models import Feedback, MorningNote, Recommendation
             tickers_data = [
                 ("PETR4", "Petrobras", None),
             ]
             # Clean up in correct order: children first - delete ALL to avoid conflicts between tests
             await session.execute(delete(PortfolioHolding))
+            await session.execute(delete(Feedback))
+            await session.execute(delete(Recommendation))
+            await session.execute(delete(MorningNote))
             await session.execute(delete(Portfolio))
             await session.execute(delete(Company))
             await session.execute(delete(Manager))

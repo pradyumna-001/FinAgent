@@ -84,7 +84,7 @@ async def test_rls_managers_world_readable(finagent_app_role: str) -> None:
 
 
 @pytest.mark.serial
-async def test_rls_companies_world_readable(finagent_app_role: str) -> None:
+async def test_rls_companies_world_readable(finagent_app_role: str, clean_db) -> None:
     conn = await _connect_as_role(finagent_app_role)
     try:
         await _set_manager_id(conn, "2")
