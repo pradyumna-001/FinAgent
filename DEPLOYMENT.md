@@ -26,11 +26,11 @@ docker-compose ps
 # All services should show "healthy"
 
 # Run migrations
-export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:finagent_secure_pass@localhost:5432/finagent"
+export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
 uv run alembic upgrade heads
 
 # Start API server
-export DATABASE_URL="postgresql+asyncpg://finagent:finagent_secure_pass@localhost:5432/finagent"
+export DATABASE_URL="postgresql+asyncpg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
 export REDIS_URL="redis://localhost:6379/0"
 export TAVILY_API_KEY="tvly-..."
 export NVIDIA_API_KEY="nvapi-..."
@@ -69,8 +69,8 @@ uv run pytest tests/unit/ -v
 
 # Integration tests (requires Docker PostgreSQL)
 docker-compose up -d postgres_vector redis
-export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:finagent_secure_pass@localhost:5432/finagent"
-export DATABASE_URL="postgresql+asyncpg://finagent:finagent_secure_pass@localhost:5432/finagent"
+export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
+export DATABASE_URL="postgresql+asyncpg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
 uv run alembic upgrade heads
 uv run pytest tests/integration/ -v
 
