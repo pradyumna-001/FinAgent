@@ -71,5 +71,6 @@ async def risk_agent_node(state: AgentState) -> dict:
     return {
         "risk_flags": {ticker: flags},
         "data_freshness": {ticker: datetime.now(UTC)},
-        "flags": new_flags
+        "flags": new_flags,
+        "confidence_scores": {ticker: confidence}
     }

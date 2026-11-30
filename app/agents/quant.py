@@ -59,7 +59,8 @@ async def quant_agent_node(state: AgentState) -> dict:
         return {
             "quant_metrics": {ticker: None},
             "data_freshness": {ticker: datetime.now(UTC)},
-            "flags": new_flags
+            "flags": new_flags,
+            "confidence_scores": {ticker: confidence}
         }
 
     result = await yfinance_service.search()
@@ -78,7 +79,8 @@ async def quant_agent_node(state: AgentState) -> dict:
         return {
             "quant_metrics": {ticker: None},
             "data_freshness": {ticker: datetime.now(UTC)},
-            "flags": new_flags
+            "flags": new_flags,
+            "confidence_scores": {ticker: confidence}
         }
 
     assert result.metrics is not None
@@ -112,5 +114,6 @@ async def quant_agent_node(state: AgentState) -> dict:
                 else datetime.now(UTC)
             )
         },
-        "flags": new_flags
+        "flags": new_flags,
+        "confidence_scores": {ticker: confidence}
     }
