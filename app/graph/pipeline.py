@@ -103,6 +103,96 @@ async def company_wrapper(state: AgentState) -> dict:
     return merged
 
 
+async def quant_wrapper(state: AgentState) -> dict:
+    """Runs quant agent for all tickers via asyncio.gather, merges per-ticker
+    results, and emits consolidated agent_completed SSE event with tickers array,
+    ticker_count, duration_ms, and avg_confidence_score."""
+    tickers = state["company_tickers"]
+    base = {k: v for k, v in state.items() if k != "company_tickers"}
+
+    start = time.perf_counter()
+    results = await asyncio.gather(*[
+        quant_agent_node({**base, "current_ticker": t, "company_tickers": [t]})
+        for t in tickers
+    ])
+
+    merged = {
+        "quant_metrics": {},
+        "data_freshness": {},
+        "flags": [],
+        "confidence_scores": {}
+    }
+
+    for result in results:
+        merged["quant_metrics"].update(result.get("quant_metrics", {}))
+        merged["data_freshness"].update(result.get("data_freshness", {}))
+        merged["flags"].extend(result.get("flags", []))
+        merged["confidence_scores"].update(result.get("confidence_scores", {}))
+
+    elapsed_ms = round((time.perf_counter() - start) * 1000)
+    confidences = merged.get("confidence_scores", {})
+    avg_conf = sum(confidences.get(t, {}).get("quant", 1.0) for t in tickers) / len(tickers) if tickers else 1.0
+
+    await sse_service.emit_event(
+        state["pipeline_run_id"],
+        {
+            "event_type": "agent_completed",
+            "agent_name": "quant",
+            "tickers": tickers,
+            "ticker_count": len(tickers),
+            "duration_ms": elapsed_ms,
+            "avg_confidence_score": round(avg_conf, 2),
+            "timestamp": datetime.now(UTC).isoformat()
+        }
+    )
+    return merged
+
+
+async def risk_wrapper(state: AgentState) -> dict:
+    """Runs risk agent for all tickers via asyncio.gather, merges per-ticker
+    results, and emits consolidated agent_completed SSE event with tickers array,
+    ticker_count, duration_ms, and avg_confidence_score."""
+    tickers = state["company_tickers"]
+    base = {k: v for k, v in state.items() if k != "company_tickers"}
+
+    start = time.perf_counter()
+    results = await asyncio.gather(*[
+        risk_agent_node({**base, "current_ticker": t, "company_tickers": [t]})
+        for t in tickers
+    ])
+
+    merged = {
+        "risk_flags": {},
+        "data_freshness": {},
+        "flags": [],
+        "confidence_scores": {}
+    }
+
+    for result in results:
+        merged["risk_flags"].update(result.get("risk_flags", {}))
+        merged["data_freshness"].update(result.get("data_freshness", {}))
+        merged["flags"].extend(result.get("flags", []))
+        merged["confidence_scores"].update(result.get("confidence_scores", {}))
+
+    elapsed_ms = round((time.perf_counter() - start) * 1000)
+    confidences = merged.get("confidence_scores", {})
+    avg_conf = sum(confidences.get(t, {}).get("risk", 1.0) for t in tickers) / len(tickers) if tickers else 1.0
+
+    await sse_service.emit_event(
+        state["pipeline_run_id"],
+        {
+            "event_type": "agent_completed",
+            "agent_name": "risk",
+            "tickers": tickers,
+            "ticker_count": len(tickers),
+            "duration_ms": elapsed_ms,
+            "avg_confidence_score": round(avg_conf, 2),
+            "timestamp": datetime.now(UTC).isoformat()
+        }
+    )
+    return merged
+
+
 builder = StateGraph(AgentState)
 
 # Macro runs once (global context)
