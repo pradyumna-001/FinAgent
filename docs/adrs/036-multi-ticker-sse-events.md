@@ -3,7 +3,8 @@
 **Status**: Accepted
 **Date**: 2026-10-28
 **Deciders**: Pradyumna (solo)
-**Related Issues**: #122 (multi-ticker morning notes), ADR-031 (AgentState), ADR-032 (fan-out), ADR-035 (editor)
+**Related Issues**: #122 (multi-ticker morning notes), ADR-031 (AgentState), ADR-032 (fan-out), ADR-035 (editor), #128 (implementation issue)
+**Decision Confirmed**: 2026-11-30 — Option A (wrapper nodes) confirmed for implementation in issue #128
 
 ---
 
@@ -19,7 +20,41 @@ Multi-ticker graph (ADR-032): Company/Quant/Risk agents run via `map` pattern �
 
 ---
 
-## Decision: Option B — Consolidated Events Per Agent Type
+## Options Considered
+
+### Option A — Wrapper Nodes (Chosen)
+Wrapper nodes (`company_wrapper`, `quant_wrapper`, `risk_wrapper`) invoke agent maps internally and emit consolidated `agent_completed` after all slices complete.
+
+**Pros:**
+- Clean per-agent-type events — frontend gets one progress bar per agent type
+- Wrapper measures `duration_ms` cleanly (timer around `ainvoke`)
+- Keeps LangGraph `Send` parallelism within each agent type's slices (wrapper adds only one `await` per node, not serialization of slices)
+- Explicit and version-agnostic — no reliance on LangGraph map completion hooks
+
+**Cons:**
+- Major graph restructuring — replaces `Send` fan-out edges with wrapper node edges
+- Extra nodes added just for SSE/metrics
+- `avg_confidence_score` cannot be read from `confidence_scores` at wrapper time (populated by EditorAgent, which runs after consolidate). Each agent node must return its per-ticker confidence in its output dict so the wrapper can read it from merged result state.
+
+### Option B — Keep Send Fan-Out, Detect Slice Completion in State
+Keep current `Send` fan-out, add state-based tracking (counter/flags) so a wrapper node knows when all slices of an agent type finish.
+
+**Pros:** Keeps current graph structure, minimal restructuring.
+
+**Cons:** LangGraph `Send` has no built-in "map complete" hook. State-based completion tracking is complex and fragile — easy to introduce race conditions or missed completions.
+
+### Option C — Emit Consolidated Events from `consolidate` Node
+No wrapper nodes — emit all three agent type events from `consolidate`, which runs after all agent types finish.
+
+**Pros:** Simplest — no new nodes, no graph restructuring.
+
+**Cons:** All three agent events fire together (no per-type timing). `duration_ms` would be total time, not per-agent-type. `avg_confidence_score` harder to compute per-type. Mixes SSE concerns with consolidation business logic.
+
+**Why Option A:** Options B and C have more cons than pros. Option A's graph restructuring is manageable and gives clean per-agent-type events with timing metrics, which is the core requirement.
+
+---
+
+## Decision: Option A — Wrapper Nodes (Consolidated Events Per Agent Type)
 
 ### Event Schema Changes
 
@@ -78,7 +113,10 @@ async def company_wrapper(state: AgentState) -> dict:
     elapsed = (time.perf_counter() - start) * 1000
     
     tickers = state["company_tickers"]
-    # Extract confidence scores from merged result
+    # NOTE: confidence_scores is populated by EditorAgent (runs after consolidate),
+    # so it is NOT available at wrapper time. Each agent node must return its
+    # per-ticker confidence in its output dict (merged via merge_dicts) so the
+    # wrapper can read it from `result`. See Concept 4 in issue #128 planning.
     confidences = result.get("confidence_scores", {})
     avg_conf = sum(confidences.get(t, {}).get("company", 1.0) for t in tickers) / len(tickers) if tickers else 1.0
     
@@ -122,6 +160,7 @@ If LangGraph 1.2+ has map completion callbacks, use those instead of wrapper nod
 - **Wrapper nodes add graph complexity** — extra nodes just for SSE
 - **All-or-nothing visibility** — if 1 of 5 tickers fails in CompanyAgent, event still fires with partial results (check `flags` for failures)
 - **Latency** — event fires after ALL tickers complete (not streaming per ticker)
+- **Performance** — wrapper adds one `await` per wrapper node between agent types. Does not lose parallelism within slices (LangGraph `Send` still runs ticker slices in parallel inside each agent type). Small serialization overhead only.
 
 ---
 
