@@ -25,7 +25,7 @@ from app.graph.pipeline import (  # noqa: E402
 from app.graph.state import (  # noqa: E402
     AgentState,
     InvalidStateError,
-    create_initial_state_multi,
+    create_initial_state,
 )
 from app.services.sse import sse_service  # noqa: E402
 from app.services.tavily import TavilyArticle, TavilyResult  # noqa: E402
@@ -139,7 +139,7 @@ async def test_sse_multi_ticker_consolidated_events(test_graph, patched_services
     morning_note_id = "test-note-multi-ticker-123"
     tickers = ["PETR4", "VALE3", "ITUB4"]
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=tickers,
         pipeline_run_id=pipeline_run_id,
@@ -203,7 +203,7 @@ async def test_sse_multi_ticker_avg_confidence_score(test_graph, patched_service
     morning_note_id = "test-note-avg-conf-123"
     tickers = ["PETR4", "VALE3"]
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=tickers,
         pipeline_run_id=pipeline_run_id,
