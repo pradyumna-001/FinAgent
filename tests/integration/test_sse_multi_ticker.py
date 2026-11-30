@@ -15,12 +15,8 @@ import pytest  # noqa: E402
 from langgraph.checkpoint.memory import InMemorySaver  # noqa: E402
 from langgraph.graph import END, START, StateGraph  # noqa: E402
 
-from app.agents.company import company_agent_node  # noqa: E402
 from app.agents.editor import editor_agent_node  # noqa: E402
 from app.agents.macro import macro_agent_node  # noqa: E402
-from app.agents.persist import persist_recommendation_node  # noqa: E402
-from app.agents.quant import quant_agent_node  # noqa: E402
-from app.agents.risk import risk_agent_node  # noqa: E402
 from app.graph.pipeline import (  # noqa: E402
     company_wrapper,
     quant_wrapper,
