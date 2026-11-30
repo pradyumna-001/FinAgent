@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import settings
 from app.db.models import Company, Manager, MorningNote, MorningNoteStatus, Portfolio
 from app.graph.pipeline import compile_graph
-from app.graph.state import create_initial_state
+from app.graph.state import create_initial_state_multi
 
 # =============================================================================
 # Helpers
@@ -255,7 +255,7 @@ async def phase_run_to_interrupt(graph, seed_ids: dict) -> tuple:
 
     state = create_initial_state(
         manager_id=seed_ids["manager_id"],
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
         morning_note_id=str(seed_ids["morning_note_id"]),
     )
@@ -264,7 +264,7 @@ async def phase_run_to_interrupt(graph, seed_ids: dict) -> tuple:
         "configurable": {"thread_id": pipeline_run_id},
         "tags": [
             f"gestor_id:{state['manager_id']}",
-            f"empresa:{state['company_ticker']}",
+            f"empresa:{state['company_tickers'][0]}",
             f"data:{datetime.now(UTC).date().isoformat()}",
             f"pipeline_run_id:{pipeline_run_id}",
             f"morning_note_id:{state['morning_note_id']}",
@@ -466,7 +466,7 @@ async def phase_idempotency(graph, seed_ids: dict, pipeline_run_id: str) -> bool
 
     state = create_initial_state(
         manager_id=seed_ids["manager_id"],
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=new_run_id,
         morning_note_id=str(seed_ids["morning_note_id"]),
     )
@@ -475,7 +475,7 @@ async def phase_idempotency(graph, seed_ids: dict, pipeline_run_id: str) -> bool
         "configurable": {"thread_id": new_run_id},
         "tags": [
             f"gestor_id:{state['manager_id']}",
-            f"empresa:{state['company_ticker']}",
+            f"empresa:{state['company_tickers'][0]}",
             f"data:{datetime.now(UTC).date().isoformat()}",
             f"pipeline_run_id:{new_run_id}",
             f"morning_note_id:{state['morning_note_id']}",
