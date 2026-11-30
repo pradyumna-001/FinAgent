@@ -198,10 +198,10 @@ builder = StateGraph(AgentState)
 # Macro runs once (global context)
 builder.add_node("macro", validated_node(macro_agent_node, "macro"))
 
-# Per-ticker agents (fan-out targets)
-builder.add_node("company", validated_node(company_agent_node, "company"))
-builder.add_node("quant", validated_node(quant_agent_node, "quant"))
-builder.add_node("risk", validated_node(risk_agent_node, "risk"))
+# Wrapper nodes (consolidated SSE per agent type)
+builder.add_node("company_wrapper", validated_node(company_wrapper, "company_wrapper"))
+builder.add_node("quant_wrapper", validated_node(quant_wrapper, "quant_wrapper"))
+builder.add_node("risk_wrapper", validated_node(risk_wrapper, "risk_wrapper"))
 
 # Consolidate runs once on merged per-ticker state
 builder.add_node("consolidate", validated_node(consolidate_node, "consolidate"))
@@ -218,17 +218,13 @@ builder.add_node("finalize", validated_node(finalize_morning_note_node, "finaliz
 # Edges
 builder.add_edge(START, "macro")
 
-# Fan-out: macro -> company (parallel per ticker)
-builder.add_conditional_edges("macro", fan_out_company, ["company"])
-
-# Fan-out: company -> quant (parallel per ticker)
-builder.add_conditional_edges("company", fan_out_quant, ["quant"])
-
-# Fan-out: quant -> risk (parallel per ticker)
-builder.add_conditional_edges("quant", fan_out_risk, ["risk"])
+# Wrapper chain: macro -> company_wrapper -> quant_wrapper -> risk_wrapper -> consolidate
+builder.add_edge("macro", "company_wrapper")
+builder.add_edge("company_wrapper", "quant_wrapper")
+builder.add_edge("quant_wrapper", "risk_wrapper")
+builder.add_edge("risk_wrapper", "consolidate")
 
 # risk -> consolidate -> editor -> persist -> send -> approval_gate -> finalize
-builder.add_edge("risk", "consolidate")
 builder.add_edge("consolidate", "editor")
 builder.add_edge("editor", "persist")
 builder.add_edge("persist", "send")
