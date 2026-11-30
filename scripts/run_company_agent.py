@@ -7,13 +7,13 @@ import asyncio
 from pprint import pprint
 
 from app.agents.company import company_agent_node
-from app.graph.state import create_initial_state
+from app.graph.state import create_initial_state_multi
 
 
 async def main() -> None:
-    state = create_initial_state(
+    state = create_initial_state_multi(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id="run-company-manual-1",
         morning_note_id="note-company-manual-1"
     )
