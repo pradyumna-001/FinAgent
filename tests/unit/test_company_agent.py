@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.company import company_agent_node
-from app.graph.state import DataFlag, create_initial_state_multi
+from app.graph.state import DataFlag, create_initial_state
 from app.services.tavily import TavilyArticle, TavilyResult
 from app.utils.flags import Severity
 
 
 def make_state():
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run",

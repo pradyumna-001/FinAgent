@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app.core.config import settings
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 
 # Test Tavily
 async def test_tavily():

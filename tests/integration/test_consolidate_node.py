@@ -8,7 +8,7 @@ from sqlalchemy import insert
 from app.agents.consolidate import consolidate_node
 from app.db.models import Company
 from app.db.session import SessionLocal
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 
 
 @pytest.mark.asyncio
@@ -21,7 +21,7 @@ async def test_consolidate_computes_sector_weights(bound_engine, clean_db, migra
         await session.execute(insert(Company).values(ticker="ITUB4", name="Itau", sector="Financial"))
         await session.commit()
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4", "VALE3", "ITUB4"],
         pipeline_run_id="test-run",
@@ -49,7 +49,7 @@ async def test_consolidate_sector_concentration_flag(bound_engine, clean_db, mig
         await session.execute(insert(Company).values(ticker="ITUB4", name="Itau", sector="Financial"))
         await session.commit()
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4", "RECV3", "PRIO3", "ITUB4"],
         pipeline_run_id="test-run",
@@ -76,7 +76,7 @@ async def test_consolidate_no_concentration_flag_under_40(bound_engine, clean_db
         await session.execute(insert(Company).values(ticker="ABEV3", name="Ambev", sector="Consumer"))
         await session.commit()
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4", "VALE3", "ITUB4", "ABEV3"],
         pipeline_run_id="test-run",
@@ -98,7 +98,7 @@ async def test_consolidate_stale_data_flag(bound_engine, clean_db, migrated_db_u
         await session.execute(insert(Company).values(ticker="VALE3", name="Vale", sector="Materials"))
         await session.commit()
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4", "VALE3"],
         pipeline_run_id="test-run",
@@ -131,7 +131,7 @@ async def test_consolidate_no_stale_flag_when_all_fresh(bound_engine, clean_db, 
         await session.execute(insert(Company).values(ticker="VALE3", name="Vale", sector="Materials"))
         await session.commit()
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4", "VALE3"],
         pipeline_run_id="test-run",
@@ -155,7 +155,7 @@ async def test_consolidate_no_stale_flag_when_all_fresh(bound_engine, clean_db, 
 @pytest.mark.serial
 async def test_consolidate_empty_tickers(bound_engine, clean_db, migrated_db_url: str):
     """Consolidate handles empty tickers gracefully."""
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=[],
         pipeline_run_id="test-run",
@@ -178,7 +178,7 @@ async def test_consolidate_unknown_sector(bound_engine, clean_db, migrated_db_ur
         await session.execute(insert(Company).values(ticker="PETR4", name="Petrobras", sector=None))
         await session.commit()
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="test-run",

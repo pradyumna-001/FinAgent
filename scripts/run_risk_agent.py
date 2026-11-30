@@ -6,11 +6,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import asyncio
 
 from app.agents.risk import risk_agent_node
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 
 
 async def main() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-risk-manual-1",

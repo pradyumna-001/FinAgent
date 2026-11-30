@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.db.session as db_session
 from app.graph.pipeline import compile_graph
-from app.graph.state import InvalidStateError, create_initial_state_multi
+from app.graph.state import InvalidStateError, create_initial_state
 
 EDITOR_JSON = json.dumps({
     "morning_note": "Morning note candidate text.",
@@ -75,7 +75,7 @@ async def test_run_to_interrupt_parks_and_persists(approval_gate_graph, migrated
 
     thread_id = str(uuid.uuid4())
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
@@ -165,7 +165,7 @@ async def test_resume_persists_decision(approval_gate_graph, migrated_db_url):
 
     thread_id = str(uuid.uuid4())
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
@@ -264,7 +264,7 @@ async def test_replay_is_exactly_once(approval_gate_graph, migrated_db_url):
 
     thread_id = str(uuid.uuid4())
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
@@ -355,7 +355,7 @@ async def test_ghost_resume(approval_gate_graph, migrated_db_url):
 
     thread_id = str(uuid.uuid4())
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
@@ -444,7 +444,7 @@ async def test_finalize_sets_completed_on_approval(approval_gate_graph, migrated
 
     thread_id = str(uuid.uuid4())
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
@@ -535,7 +535,7 @@ async def test_finalize_keeps_pending_on_rejection(approval_gate_graph, migrated
 
     thread_id = str(uuid.uuid4())
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
