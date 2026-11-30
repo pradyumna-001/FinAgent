@@ -253,7 +253,7 @@ async def phase_run_to_interrupt(graph, seed_ids: dict) -> tuple:
     pipeline_run_id = str(uuid4())
     print(f"  Pipeline run ID: {pipeline_run_id}")
 
-    state = create_initial_state(
+    state = create_initial_state_multi(
         manager_id=seed_ids["manager_id"],
         company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
@@ -464,7 +464,7 @@ async def phase_idempotency(graph, seed_ids: dict, pipeline_run_id: str) -> bool
     new_run_id = str(uuid4())
     print(f"  New pipeline run ID: {new_run_id}")
 
-    state = create_initial_state(
+    state = create_initial_state_multi(
         manager_id=seed_ids["manager_id"],
         company_tickers=["PETR4"],
         pipeline_run_id=new_run_id,
