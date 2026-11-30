@@ -108,7 +108,7 @@ uv run python scripts/run_pipeline.py
 # - ElastiCache Redis 7.2 (AOF enabled, cluster mode disabled)
 # - ECS Cluster (Fargate)
 # - ALB for FastAPI
-# - Secrets Manager (all API keys + DB URLs)
+# - SSM Parameter Store (all API keys + DB URLs)
 # - CloudWatch Log Groups + Dashboards + Alarms
 # - S3 + CloudFront for frontend (Phase 5)
 ```
@@ -152,13 +152,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
     "image": "<account>.dkr.ecr.<region>.amazonaws.com/finagent:latest",
     "portMappings": [{"containerPort": 8000, "protocol": "tcp"}],
     "environment": [
-      {"name": "DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/DATABASE_URL"},
-      {"name": "REDIS_URL", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/REDIS_URL"},
-      {"name": "TAVILY_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/TAVILY_API_KEY"},
-      {"name": "NVIDIA_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/NVIDIA_API_KEY"},
-      {"name": "LANGCHAIN_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/LANGCHAIN_API_KEY"},
+      {"name": "DATABASE_URL", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/DATABASE_URL"},
+      {"name": "REDIS_URL", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/REDIS_URL"},
+      {"name": "TAVILY_API_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/TAVILY_API_KEY"},
+      {"name": "NVIDIA_API_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/NVIDIA_API_KEY"},
+      {"name": "LANGCHAIN_API_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/LANGCHAIN_API_KEY"},
       {"name": "LANGCHAIN_TRACING_V2", "value": "true"},
-      {"name": "SECRET_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/SECRET_KEY"}
+      {"name": "SECRET_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/SECRET_KEY"}
     ],
     "logConfiguration": {
       "logDriver": "awslogs",
@@ -207,7 +207,61 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 }
 ```
 
-### Docker Image Build
+### Secrets Management
+
+All production secrets are stored in **AWS SSM Parameter Store** (Standard tier, free) and injected as environment variables at container startup via ECS task definition `valueFrom` references.
+
+#### Parameter naming convention
+
+```
+/finagent/<environment>/<SECRET_NAME>
+```
+
+Examples:
+- `/finagent/prod/SECRET_KEY`
+- `/finagent/prod/DATABASE_URL`
+- `/finagent/prod/REDIS_URL`
+- `/finagent/prod/TAVILY_API_KEY`
+- `/finagent/prod/NVIDIA_API_KEY`
+- `/finagent/prod/LANGCHAIN_API_KEY`
+- `/finagent/prod/GOOGLE_SERVICE_ACCOUNT_JSON_PATH`
+
+Parameters are stored as `SecureString` type (encrypted at rest with AWS KMS).
+
+#### IAM permissions
+
+The ECS task execution role needs:
+```
+ssm:GetParameter on arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/*
+```
+
+#### Retrieval path
+
+```
+SSM Parameter Store → ECS injects as env var → pydantic-settings reads os.environ → app
+```
+
+1. Parameters are created in SSM (via AWS Console or CLI) before deployment.
+2. ECS task definition references each parameter via `valueFrom` with an SSM ARN.
+3. The ECS agent resolves and decrypts the parameter at container startup, injecting it as an environment variable inside the container.
+4. The FastAPI app reads the value through `app.core.config.Settings` (pydantic-settings) — **no AWS SDK or boto3 in application code**.
+
+#### Local development
+
+Copy `.env.example` to `.env` (gitignored) and fill in real values:
+```bash
+cp .env.example .env
+# Edit .env with your keys
+```
+
+The app reads `.env` automatically via `SettingsConfigDict(env_file=".env")`.
+
+#### What to avoid
+
+- Never commit `.env` with real secrets (`.env` is gitignored).
+- Never hardcode secrets in `docker-compose.yml` or container images.
+- No default fallback values for required secrets — if `POSTGRES_PASSWORD` or any required env var is missing, the container fails to start (fail-visible principle).
+
 
 ```bash
 # Build multi-platform
