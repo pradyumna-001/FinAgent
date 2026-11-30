@@ -1,3 +1,6 @@
+import asyncio
+import time
+from datetime import UTC, datetime
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -15,7 +18,8 @@ from app.agents.quant import quant_agent_node
 from app.agents.risk import risk_agent_node
 from app.agents.send import send_note_node
 from app.graph.serialization import get_serializer
-from app.graph.state import AgentState, InvalidStateError, create_initial_state
+from app.graph.state import AgentState, InvalidStateError, create_initial_state, merge_dicts
+from app.services.sse import sse_service
 
 
 def validated_node(node_fn, name: str):
@@ -51,6 +55,52 @@ def fan_out_risk(state: AgentState) -> list[Send]:
         Send("risk", {**base, "current_ticker": t, "company_tickers": [t]})
         for t in state["company_tickers"]
     ]
+
+
+async def company_wrapper(state: AgentState) -> dict:
+    """Runs company agent for all tickers via asyncio.gather, merges per-ticker
+    results, and emits consolidated agent_completed SSE event with tickers array,
+    ticker_count, duration_ms, and avg_confidence_score."""
+    tickers = state["company_tickers"]
+    base = {k: v for k, v in state.items() if k != "company_tickers"}
+
+    start = time.perf_counter()
+    results = await asyncio.gather(*[
+        company_agent_node({**base, "current_ticker": t, "company_tickers": [t]})
+        for t in tickers
+    ])
+
+    merged = {
+        "company_events": {},
+        "data_freshness": {},
+        "flags": [],
+        "confidence_scores": {}
+    }
+
+    for result in results:
+        merged["company_events"].update(result.get("company_events", {}))
+        merged["data_freshness"].update(result.get("data_freshness", {}))
+        merged["flags"].extend(result.get("flags", []))
+        merged["confidence_scores"].update(result.get("confidence_scores", {}))
+
+    elapsed_ms = round((time.perf_counter() - start) * 1000)
+    confidences = merged.get("confidence_scores", {})
+    avg_conf = sum(confidences.get(t, {}).get("company", 1.0) for t in tickers) / len(tickers) if tickers else 1.0
+
+    await sse_service.emit_event(
+        state["pipeline_run_id"],
+        {
+            "event_type": "agent_completed",
+            "agent_name": "company",
+            "tickers": tickers,
+            "ticker_count": len(tickers),
+            "duration_ms": elapsed_ms,
+            "avg_confidence_score": round(avg_conf, 2),
+            "timestamp": datetime.now(UTC).isoformat()
+        }
+    )
+
+    return merged
 
 
 builder = StateGraph(AgentState)
