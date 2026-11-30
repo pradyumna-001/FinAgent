@@ -2,12 +2,12 @@ import asyncio
 from pprint import pprint
 
 from app.agents.macro import macro_agent_node
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 
 
 async def main() -> None:
     # Create a minimal state. Replace values as needed.
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-manual-1",

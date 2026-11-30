@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.agents.persist import persist_recommendation_node
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 from app.utils.flags import Severity
 
 
 @pytest.mark.asyncio
 async def test_persist_node_no_tickers() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=[],
         pipeline_run_id="run-1",
@@ -27,7 +27,7 @@ async def test_persist_node_no_tickers() -> None:
 
 @pytest.mark.asyncio
 async def test_persist_node_no_recommendations() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["AAPL", "GOOG"],
         pipeline_run_id="run-1",
@@ -44,7 +44,7 @@ async def test_persist_node_no_recommendations() -> None:
 
 @pytest.mark.asyncio
 async def test_persist_node_multi_ticker_success() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4", "VALE3"],
         pipeline_run_id="run-1",

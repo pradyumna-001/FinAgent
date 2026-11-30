@@ -111,7 +111,7 @@ class AgentState(TypedDict):
     decision_channel: str | None
 
 
-def create_initial_state_multi(
+def create_initial_state(
     *,
     manager_id: int,
     company_tickers: list[str],
@@ -157,35 +157,6 @@ def create_initial_state_multi(
         "manager_decision": None,
         "decision_channel": None,
     }
-
-
-def create_initial_state(
-    *,
-    manager_id: int,
-    company_ticker: str,
-    company_tickers: list[str] | None = None,
-    pipeline_run_id: str,
-    morning_note_id: str,
-) -> AgentState:
-    """Backward-compatible wrapper. Use create_initial_state_multi for new code."""
-    if company_tickers is not None:
-        tickers = company_tickers
-    else:
-        tickers = [company_ticker]
-        import warnings
-        warnings.warn(
-            "create_initial_state(company_ticker=...) is deprecated; "
-            "use create_initial_state_multi(company_tickers=[...])",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-
-    return create_initial_state_multi(
-        manager_id=manager_id,
-        company_tickers=tickers,
-        pipeline_run_id=pipeline_run_id,
-        morning_note_id=morning_note_id,
-    )
 
 
 class InvalidStateError(ValueError):

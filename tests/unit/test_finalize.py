@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.finalize import finalize_morning_note_node
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 
 
 @pytest.mark.asyncio
 async def test_finalize_skips_on_rejected() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
@@ -25,7 +25,7 @@ async def test_finalize_skips_on_rejected() -> None:
 
 @pytest.mark.asyncio
 async def test_finalize_skips_on_partial() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
@@ -40,7 +40,7 @@ async def test_finalize_skips_on_partial() -> None:
 
 @pytest.mark.asyncio
 async def test_finalize_skips_on_none() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
@@ -55,7 +55,7 @@ async def test_finalize_skips_on_none() -> None:
 
 @pytest.mark.asyncio
 async def test_finalize_missing_morning_note_id() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
@@ -71,7 +71,7 @@ async def test_finalize_missing_morning_note_id() -> None:
 
 @pytest.mark.asyncio
 async def test_finalize_success() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",

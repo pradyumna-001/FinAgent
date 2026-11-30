@@ -18,7 +18,7 @@ os.environ["DATABASE_URL"] = db_url
 import app.db.session as db_session  # noqa: E402
 from app.agents.consolidate import consolidate_node  # noqa: E402
 from app.db.models import Company, Manager, Portfolio, PortfolioHolding  # noqa: E402
-from app.graph.state import create_initial_state_multi  # noqa: E402
+from app.graph.state import create_initial_state  # noqa: E402
 
 
 async def _run_test_with_engine(test_func):
@@ -47,7 +47,7 @@ async def test_consolidate_computes_sector_weights(clean_db):
     """Consolidate computes sector weights from Company sectors."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
-        from app.graph.state import create_initial_state_multi
+        from app.graph.state import create_initial_state
 
         async with SessionLocal() as session:
             from app.db.models import Feedback, MorningNote, Recommendation
@@ -80,7 +80,7 @@ async def test_consolidate_computes_sector_weights(clean_db):
 
             await session.commit()
 
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=999,
             company_tickers=["PETR4", "VALE3", "ITUB4"],
             pipeline_run_id="test-run",
@@ -104,7 +104,7 @@ async def test_consolidate_sector_concentration_flag(clean_db):
     """Consolidate flags sector concentration > 40%."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
-        from app.graph.state import create_initial_state_multi
+        from app.graph.state import create_initial_state
 
         async with SessionLocal() as session:
             from app.db.models import Feedback, MorningNote, Recommendation
@@ -138,7 +138,7 @@ async def test_consolidate_sector_concentration_flag(clean_db):
 
             await session.commit()
 
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=999,
             company_tickers=["PETR4", "RECV3", "PRIO3", "ITUB4"],
             pipeline_run_id="test-run",
@@ -162,7 +162,7 @@ async def test_consolidate_no_concentration_flag_under_40(clean_db):
     """No concentration flag when all sectors under 40%."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
-        from app.graph.state import create_initial_state_multi
+        from app.graph.state import create_initial_state
 
         async with SessionLocal() as session:
             from app.db.models import Feedback, MorningNote, Recommendation
@@ -196,7 +196,7 @@ async def test_consolidate_no_concentration_flag_under_40(clean_db):
 
             await session.commit()
 
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=999,
             company_tickers=["PETR4", "VALE3", "ITUB4", "ABEV3"],
             pipeline_run_id="test-run",
@@ -219,7 +219,7 @@ async def test_consolidate_stale_data_flag(clean_db):
         from datetime import UTC, datetime, timedelta
 
         from app.agents.consolidate import consolidate_node
-        from app.graph.state import create_initial_state_multi
+        from app.graph.state import create_initial_state
 
         async with SessionLocal() as session:
             from app.db.models import Feedback, MorningNote, Recommendation
@@ -251,7 +251,7 @@ async def test_consolidate_stale_data_flag(clean_db):
 
             await session.commit()
 
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=999,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="test-run",
@@ -284,7 +284,7 @@ async def test_consolidate_no_stale_flag_when_all_fresh(clean_db):
         from datetime import UTC, datetime, timedelta
 
         from app.agents.consolidate import consolidate_node
-        from app.graph.state import create_initial_state_multi
+        from app.graph.state import create_initial_state
 
         async with SessionLocal() as session:
             from app.db.models import Feedback, MorningNote, Recommendation
@@ -316,7 +316,7 @@ async def test_consolidate_no_stale_flag_when_all_fresh(clean_db):
 
             await session.commit()
 
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=999,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="test-run",
@@ -342,7 +342,7 @@ async def test_consolidate_no_stale_flag_when_all_fresh(clean_db):
 @pytest.mark.serial
 async def test_consolidate_empty_tickers(clean_db):
     """Consolidate handles empty tickers gracefully."""
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=999,
         company_tickers=[],
         pipeline_run_id="test-run",
@@ -363,7 +363,7 @@ async def test_consolidate_unknown_sector(clean_db):
     """Consolidate handles unknown sectors."""
     async def _test(SessionLocal):
         from app.agents.consolidate import consolidate_node
-        from app.graph.state import create_initial_state_multi
+        from app.graph.state import create_initial_state
 
         async with SessionLocal() as session:
             from app.db.models import Feedback, MorningNote, Recommendation
@@ -394,7 +394,7 @@ async def test_consolidate_unknown_sector(clean_db):
 
             await session.commit()
 
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=999,
             company_tickers=["PETR4"],
             pipeline_run_id="test-run",

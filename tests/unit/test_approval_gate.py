@@ -3,13 +3,13 @@ from unittest.mock import patch
 import pytest
 
 from app.agents.approval_gate import approval_gate_node
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 from app.utils.flags import Severity
 
 
 @pytest.mark.asyncio
 async def test_approval_gate_node_no_recommendations() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
@@ -30,7 +30,7 @@ async def test_approval_gate_node_no_recommendations() -> None:
 
 @pytest.mark.asyncio
 async def test_approval_gate_node_invalid_decision() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
@@ -66,7 +66,7 @@ async def test_approval_gate_node_invalid_decision() -> None:
 
 @pytest.mark.asyncio
 async def test_approval_gate_node_valid_decision() -> None:
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",

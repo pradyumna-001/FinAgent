@@ -12,12 +12,12 @@ from pprint import pprint
 from dotenv import load_dotenv
 
 from app.graph.pipeline import compile_graph, dev_graph
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 
 load_dotenv()
 
 async def main(use_postgres: bool = False):
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-123",
