@@ -1,6 +1,7 @@
 import asyncio
 import time
 from datetime import UTC, datetime
+from typing import Any, cast
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -18,7 +19,7 @@ from app.agents.quant import quant_agent_node
 from app.agents.risk import risk_agent_node
 from app.agents.send import send_note_node
 from app.graph.serialization import get_serializer
-from app.graph.state import AgentState, InvalidStateError, create_initial_state, merge_dicts
+from app.graph.state import AgentState, InvalidStateError, create_initial_state
 from app.services.sse import sse_service
 
 
@@ -66,11 +67,11 @@ async def company_wrapper(state: AgentState) -> dict:
 
     start = time.perf_counter()
     results = await asyncio.gather(*[
-        company_agent_node({**base, "current_ticker": t, "company_tickers": [t]})
+        company_agent_node(cast(AgentState, {**base, "current_ticker": t, "company_tickers": [t]}))
         for t in tickers
     ])
 
-    merged = {
+    merged: dict[str, Any] = {
         "company_events": {},
         "data_freshness": {},
         "flags": [],
@@ -78,14 +79,14 @@ async def company_wrapper(state: AgentState) -> dict:
     }
 
     for result in results:
-        merged["company_events"].update(result.get("company_events", {}))
-        merged["data_freshness"].update(result.get("data_freshness", {}))
-        merged["flags"].extend(result.get("flags", []))
-        merged["confidence_scores"].update(result.get("confidence_scores", {}))
+        merged["company_events"].update(cast(dict, result.get("company_events", {})))
+        merged["data_freshness"].update(cast(dict, result.get("data_freshness", {})))
+        merged["flags"].extend(cast(list, result.get("flags", [])))
+        merged["confidence_scores"].update(cast(dict, result.get("confidence_scores", {})))
 
     elapsed_ms = round((time.perf_counter() - start) * 1000)
-    confidences = merged.get("confidence_scores", {})
-    avg_conf = sum(confidences.get(t, {}).get("company", 1.0) for t in tickers) / len(tickers) if tickers else 1.0
+    confidences = cast(dict, merged.get("confidence_scores", {}))
+    avg_conf = sum(confidences.get(t, 1.0) for t in tickers) / len(tickers) if tickers else 1.0
 
     await sse_service.emit_event(
         state["pipeline_run_id"],
@@ -112,11 +113,11 @@ async def quant_wrapper(state: AgentState) -> dict:
 
     start = time.perf_counter()
     results = await asyncio.gather(*[
-        quant_agent_node({**base, "current_ticker": t, "company_tickers": [t]})
+        quant_agent_node(cast(AgentState, {**base, "current_ticker": t, "company_tickers": [t]}))
         for t in tickers
     ])
 
-    merged = {
+    merged: dict[str, Any] = {
         "quant_metrics": {},
         "data_freshness": {},
         "flags": [],
@@ -124,14 +125,14 @@ async def quant_wrapper(state: AgentState) -> dict:
     }
 
     for result in results:
-        merged["quant_metrics"].update(result.get("quant_metrics", {}))
-        merged["data_freshness"].update(result.get("data_freshness", {}))
-        merged["flags"].extend(result.get("flags", []))
-        merged["confidence_scores"].update(result.get("confidence_scores", {}))
+        merged["quant_metrics"].update(cast(dict, result.get("quant_metrics", {})))
+        merged["data_freshness"].update(cast(dict, result.get("data_freshness", {})))
+        merged["flags"].extend(cast(list, result.get("flags", [])))
+        merged["confidence_scores"].update(cast(dict, result.get("confidence_scores", {})))
 
     elapsed_ms = round((time.perf_counter() - start) * 1000)
-    confidences = merged.get("confidence_scores", {})
-    avg_conf = sum(confidences.get(t, {}).get("quant", 1.0) for t in tickers) / len(tickers) if tickers else 1.0
+    confidences = cast(dict, merged.get("confidence_scores", {}))
+    avg_conf = sum(confidences.get(t, 1.0) for t in tickers) / len(tickers) if tickers else 1.0
 
     await sse_service.emit_event(
         state["pipeline_run_id"],
@@ -157,11 +158,11 @@ async def risk_wrapper(state: AgentState) -> dict:
 
     start = time.perf_counter()
     results = await asyncio.gather(*[
-        risk_agent_node({**base, "current_ticker": t, "company_tickers": [t]})
+        risk_agent_node(cast(AgentState, {**base, "current_ticker": t, "company_tickers": [t]}))
         for t in tickers
     ])
 
-    merged = {
+    merged: dict[str, Any] = {
         "risk_flags": {},
         "data_freshness": {},
         "flags": [],
@@ -169,14 +170,14 @@ async def risk_wrapper(state: AgentState) -> dict:
     }
 
     for result in results:
-        merged["risk_flags"].update(result.get("risk_flags", {}))
-        merged["data_freshness"].update(result.get("data_freshness", {}))
-        merged["flags"].extend(result.get("flags", []))
-        merged["confidence_scores"].update(result.get("confidence_scores", {}))
+        merged["risk_flags"].update(cast(dict, result.get("risk_flags", {})))
+        merged["data_freshness"].update(cast(dict, result.get("data_freshness", {})))
+        merged["flags"].extend(cast(list, result.get("flags", [])))
+        merged["confidence_scores"].update(cast(dict, result.get("confidence_scores", {})))
 
     elapsed_ms = round((time.perf_counter() - start) * 1000)
-    confidences = merged.get("confidence_scores", {})
-    avg_conf = sum(confidences.get(t, {}).get("risk", 1.0) for t in tickers) / len(tickers) if tickers else 1.0
+    confidences = cast(dict, merged.get("confidence_scores", {}))
+    avg_conf = sum(confidences.get(t, 1.0) for t in tickers) / len(tickers) if tickers else 1.0
 
     await sse_service.emit_event(
         state["pipeline_run_id"],
