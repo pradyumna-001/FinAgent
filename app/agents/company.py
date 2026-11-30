@@ -62,7 +62,8 @@ async def company_agent_node(state: AgentState) -> dict:
         return {
             "company_events": {ticker: []},
             "data_freshness": {ticker: datetime.now(UTC)},
-            "flags": new_flags
+            "flags": new_flags,
+            "confidence_scores": {ticker: confidence}
         }
     result = await tavily.search(
         query=f"{ticker} news Brazil",
@@ -88,7 +89,8 @@ async def company_agent_node(state: AgentState) -> dict:
         return {
             "company_events": {ticker: []},
             "data_freshness": {ticker: datetime.now(UTC)},
-            "flags": new_flags
+            "flags": new_flags,
+            "confidence_scores": {ticker: confidence}
         }
 
     company_events: list[CompanyEvent] = []
@@ -133,5 +135,6 @@ async def company_agent_node(state: AgentState) -> dict:
     return {
         "company_events": {ticker: company_events},
         "data_freshness": {ticker: datetime.now(UTC)},
-        "flags": new_flags
+        "flags": new_flags,
+        "confidence_scores": {ticker: confidence}
     }

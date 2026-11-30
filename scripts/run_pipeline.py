@@ -11,14 +11,15 @@ from pprint import pprint
 
 from dotenv import load_dotenv
 
-from app.graph.pipeline import compile_graph, create_initial_state, dev_graph
+from app.graph.pipeline import compile_graph, dev_graph
+from app.graph.state import create_initial_state
 
 load_dotenv()
 
 async def main(use_postgres: bool = False):
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id="run-123",
         morning_note_id="note-123",
     )
@@ -27,7 +28,7 @@ async def main(use_postgres: bool = False):
         "configurable": {"thread_id": state["pipeline_run_id"]},
         "tags": [
             f"gestor_id:{state['manager_id']}",
-            f"empresa:{state['company_ticker']}",
+            f"empresa:{state['company_tickers'][0]}",
             f"data:{datetime.now(UTC).date().isoformat()}",
             f"pipeline_run_id:{state['pipeline_run_id']}",
             f"morning_note_id:{state['morning_note_id']}",

@@ -7,7 +7,7 @@ import pytest
 
 from app.graph.state import (
     InvalidStateError,
-    create_initial_state_multi,
+    create_initial_state,
 )
 from app.services.tavily import TavilyArticle, TavilyResult
 from app.services.yfinance import QuoteMetrics, YfinanceResult
@@ -53,7 +53,7 @@ EDITOR_JSON = json.dumps({
 
 
 def make_state(manager_id: int = 1, ticker: str = "PETR4"):
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=manager_id,
         company_tickers=[ticker],
         pipeline_run_id="run-1",

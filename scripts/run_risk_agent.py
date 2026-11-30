@@ -12,7 +12,7 @@ from app.graph.state import create_initial_state
 async def main() -> None:
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id="run-risk-manual-1",
         morning_note_id="note-risk-manual-1",
     )

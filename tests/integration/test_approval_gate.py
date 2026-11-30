@@ -77,7 +77,7 @@ async def test_run_to_interrupt_parks_and_persists(approval_gate_graph, migrated
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
         morning_note_id=123,
     )
@@ -167,7 +167,7 @@ async def test_resume_persists_decision(approval_gate_graph, migrated_db_url):
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
         morning_note_id=123,
     )
@@ -266,7 +266,7 @@ async def test_replay_is_exactly_once(approval_gate_graph, migrated_db_url):
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
         morning_note_id=123,
     )
@@ -357,7 +357,7 @@ async def test_ghost_resume(approval_gate_graph, migrated_db_url):
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
         morning_note_id=123,
     )
@@ -446,7 +446,7 @@ async def test_finalize_sets_completed_on_approval(approval_gate_graph, migrated
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
         morning_note_id=456,
     )
@@ -537,7 +537,7 @@ async def test_finalize_keeps_pending_on_rejection(approval_gate_graph, migrated
     dsn = migrated_db_url.replace("postgresql+asyncpg", "postgresql", 1)
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=str(uuid.uuid4()),
         morning_note_id=789,
     )

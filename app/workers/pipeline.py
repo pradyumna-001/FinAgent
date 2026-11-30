@@ -18,7 +18,7 @@ from app.db.models import Manager, MorningNote, MorningNoteStatus, Portfolio
 from app.db.session import SessionLocal
 from app.db.session import engine as get_engine
 from app.graph.pipeline import compile_graph
-from app.graph.state import create_initial_state, create_initial_state_multi
+from app.graph.state import create_initial_state
 from app.services.portfolio import get_portfolio_tickers
 from app.workers.exceptions import WorkerNotInitializedError
 
@@ -136,7 +136,7 @@ def run_daily_pipeline(self, manager_id: int, company_ticker: str) -> None:
     try:
         initial = create_initial_state(
             manager_id=manager_id,
-            company_ticker=company_ticker,
+            company_tickers=[company_ticker],
             pipeline_run_id=str(pipeline_run_id),
             morning_note_id=str(morning_note_id)
         )
@@ -197,7 +197,7 @@ def run_daily_pipeline_for_portfolio(
             await session.flush()
             morning_note_id = morning_note.id
 
-        initial = create_initial_state_multi(
+        initial = create_initial_state(
             manager_id=manager_id,
             company_tickers=tickers,
             pipeline_run_id=pipeline_run_id,

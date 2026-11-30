@@ -27,7 +27,7 @@ from app.graph.serialization import get_serializer  # noqa: E402
 from app.graph.state import (  # noqa: E402
     AgentState,
     InvalidStateError,
-    create_initial_state_multi,
+    create_initial_state,
 )
 
 
@@ -217,7 +217,7 @@ async def test_fanout_company_quant_risk_parallel(clean_db):
         # Build test graph
         test_graph = await _build_test_graph(SessionLocal)
 
-        initial_state = create_initial_state_multi(
+        initial_state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="test-run-1",
@@ -287,7 +287,7 @@ async def test_consolidate_node_executes_after_risk(clean_db):
             await session.execute(insert(Company).values(id=2, ticker="VALE3", name="Vale", sector="Materials"))
             await session.commit()
 
-        initial_state = create_initial_state_multi(
+        initial_state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="test-run-2",
@@ -339,7 +339,7 @@ async def test_consolidate_node_executes_after_risk(clean_db):
 async def test_editor_receives_consolidated_state():
     """Editor node receives full state with per-ticker + portfolio fields."""
     async def _test(SessionLocal):
-        initial_state = create_initial_state_multi(
+        initial_state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4"],
             pipeline_run_id="test-run-3",
@@ -390,7 +390,7 @@ async def test_editor_receives_consolidated_state():
 async def test_single_ticker_still_works():
     """Graph works correctly with single ticker (backward compatibility)."""
     async def _test(SessionLocal):
-        initial_state = create_initial_state_multi(
+        initial_state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4"],
             pipeline_run_id="test-run-4",

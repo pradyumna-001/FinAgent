@@ -3,7 +3,6 @@
 
 from app.graph.state import (
     create_initial_state,
-    create_initial_state_multi,
     merge_dicts,
 )
 
@@ -12,7 +11,7 @@ class TestCreateInitialStateMulti:
     """Test multi-ticker initial state creation."""
 
     def test_create_initial_state_multi_basic(self):
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4", "VALE3", "ITUB4"],
             pipeline_run_id="run-1",
@@ -35,37 +34,13 @@ class TestCreateInitialStateMulti:
         assert state["sector_weights"] == {}
 
     def test_create_initial_state_multi_empty_tickers(self):
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=[],
             pipeline_run_id="run-1",
             morning_note_id="note-1"
         )
         assert state["company_tickers"] == []
-
-
-class TestCreateInitialStateAdapter:
-    """Test backward-compatible adapter wrapper."""
-
-    def test_create_initial_state_single_ticker(self):
-        state = create_initial_state(
-            manager_id=1,
-            company_ticker="PETR4",
-            pipeline_run_id="run-1",
-            morning_note_id="note-1"
-        )
-        assert state["company_tickers"] == ["PETR4"]
-        assert state["pipeline_run_id"] == "run-1"
-
-    def test_create_initial_state_with_tickers_list(self):
-        state = create_initial_state(
-            manager_id=1,
-            company_ticker="PETR4",
-            company_tickers=["PETR4", "VALE3"],
-            pipeline_run_id="run-1",
-            morning_note_id="note-1"
-        )
-        assert state["company_tickers"] == ["PETR4", "VALE3"]
 
 
 class TestMergeDictsReducer:
@@ -105,7 +80,7 @@ class TestAgentStateStructure:
     """Test AgentState TypedDict structure."""
 
     def test_agent_state_keys_present(self):
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="run-1",
@@ -123,7 +98,7 @@ class TestAgentStateStructure:
         assert set(state.keys()) == expected_keys
 
     def test_dict_fields_are_empty_dicts(self):
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4"],
             pipeline_run_id="run-1",
@@ -137,7 +112,7 @@ class TestAgentStateStructure:
             assert state[field] == {}
 
     def test_list_fields_are_empty_lists(self):
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4"],
             pipeline_run_id="run-1",
@@ -154,7 +129,7 @@ class TestReducerSimulatedParallelWrite:
 
     def test_parallel_company_events_merge(self):
         """Simulate CompanyAgent running for PETR4 and VALE3 in parallel."""
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="run-1",
@@ -176,7 +151,7 @@ class TestReducerSimulatedParallelWrite:
 
     def test_parallel_quant_metrics_merge(self):
         """Simulate QuantAgent running for multiple tickers."""
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="run-1",
@@ -194,7 +169,7 @@ class TestReducerSimulatedParallelWrite:
 
     def test_macro_context_global_key(self):
         """MacroAgent writes to 'global' key."""
-        state = create_initial_state_multi(
+        state = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4", "VALE3"],
             pipeline_run_id="run-1",

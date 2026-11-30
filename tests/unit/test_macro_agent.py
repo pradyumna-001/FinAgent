@@ -12,7 +12,7 @@ from app.services.tavily import TavilyArticle, TavilyResult
 def make_state():
     return create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id="run-1",
         morning_note_id="note-1"
     )

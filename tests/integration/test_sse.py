@@ -26,7 +26,6 @@ from app.graph.state import (  # noqa: E402
     AgentState,
     InvalidStateError,
     create_initial_state,
-    create_initial_state_multi,
 )
 from app.services.sse import sse_service  # noqa: E402
 from app.services.tavily import TavilyArticle, TavilyResult  # noqa: E402
@@ -133,7 +132,7 @@ async def test_sse_events_correct_order(test_graph, patched_services):
     pipeline_run_id = "test-run-order-123"
     morning_note_id = "test-note-order-123"
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
@@ -203,7 +202,7 @@ async def test_sse_parallel_agents_concurrent(test_graph, patched_services):
 
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
         morning_note_id=morning_note_id
     )
@@ -282,7 +281,7 @@ async def test_sse_note_ready_after_editor(test_graph, patched_services):
 
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
         morning_note_id=morning_note_id
     )
@@ -340,7 +339,7 @@ async def test_sse_pipeline_failed_on_error(test_graph):
     pipeline_run_id = "test-run-failed-123"
     morning_note_id = "test-note-failed-123"
 
-    state = create_initial_state_multi(
+    state = create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
@@ -410,7 +409,7 @@ async def test_sse_queue_cleanup_on_completion(test_graph, patched_services):
 
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
         morning_note_id=morning_note_id
     )
@@ -473,14 +472,14 @@ async def test_sse_multiple_concurrent_pipelines_isolated():
         run_id_2 = "test-run-multi-2"
         note_id_2 = "test-note-multi-2"
 
-        state_1 = create_initial_state_multi(
+        state_1 = create_initial_state(
             manager_id=1,
             company_tickers=["PETR4"],
             pipeline_run_id=run_id_1,
             morning_note_id=note_id_1
         )
         state_1["current_ticker"] = "PETR4"
-        state_2 = create_initial_state_multi(
+        state_2 = create_initial_state(
             manager_id=2,
             company_tickers=["VALE3"],
             pipeline_run_id=run_id_2,

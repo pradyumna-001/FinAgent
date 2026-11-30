@@ -3,12 +3,12 @@ from unittest.mock import patch
 import pytest
 
 from app.agents.editor import editor_agent_node
-from app.graph.state import create_initial_state_multi
+from app.graph.state import create_initial_state
 from app.utils.flags import DataFlag, Severity
 
 
 def make_state():
-    return create_initial_state_multi(
+    return create_initial_state(
         manager_id=1,
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",

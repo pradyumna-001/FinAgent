@@ -9,7 +9,7 @@ async def main() -> None:
     # Create a minimal state. Replace values as needed.
     state = create_initial_state(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id="run-manual-1",
         morning_note_id="note-manual-1",
     )

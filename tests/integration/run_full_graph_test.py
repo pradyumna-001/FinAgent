@@ -33,7 +33,7 @@ from app.graph.serialization import get_serializer  # noqa: E402
 from app.graph.state import (  # noqa: E402
     AgentState,
     InvalidStateError,
-    create_initial_state_multi,
+    create_initial_state,
 )
 
 
@@ -204,7 +204,7 @@ async def run_full_graph_test():
     print("   Test data inserted: Manager(999), 3 Companies, Portfolio(999) with 3 holdings")
 
     # Create initial state with 3 tickers
-    initial_state = create_initial_state_multi(
+    initial_state = create_initial_state(
         manager_id=999,
         company_tickers=["PETR4", "VALE3", "ITUB4"],
         pipeline_run_id="test-full-graph-1",
@@ -332,7 +332,7 @@ async def run_single_ticker_test():
     print("   Test data inserted: Manager(998), 1 Company, Portfolio(998)")
 
     # Create initial state with single ticker
-    initial_state = create_initial_state_multi(
+    initial_state = create_initial_state(
         manager_id=998,
         company_tickers=["PETR4"],
         pipeline_run_id="test-single-1",

@@ -72,6 +72,7 @@ async def editor_agent_node(state: AgentState) -> dict:
             {
                 "event_type": "note_ready",
                 "morning_note_id": state["morning_note_id"],
+                "tickers": state["company_tickers"],
                 "timestamp": datetime.now(UTC).isoformat()
             }
         )
@@ -155,6 +156,7 @@ async def editor_agent_node(state: AgentState) -> dict:
             {
                 "event_type": "note_ready",
                 "morning_note_id": state["morning_note_id"],
+                "tickers": tickers,
                 "timestamp": datetime.now(UTC).isoformat()
             }
         )
@@ -208,6 +210,7 @@ async def editor_agent_node(state: AgentState) -> dict:
             {
                 "event_type": "note_ready",
                 "morning_note_id": state["morning_note_id"],
+                "tickers": tickers,
                 "timestamp": datetime.now(UTC).isoformat()
             }
         )
@@ -295,6 +298,7 @@ async def editor_agent_node(state: AgentState) -> dict:
         {
             "event_type": "note_ready",
             "morning_note_id": state["morning_note_id"],
+            "tickers": tickers,
             "timestamp": datetime.now(UTC).isoformat()
         }
     )
