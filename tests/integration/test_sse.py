@@ -25,7 +25,6 @@ from app.agents.send import send_note_node  # noqa: E402
 from app.graph.state import (  # noqa: E402
     AgentState,
     InvalidStateError,
-    create_initial_state,
     create_initial_state_multi,
 )
 from app.services.sse import sse_service  # noqa: E402
@@ -201,9 +200,9 @@ async def test_sse_parallel_agents_concurrent(test_graph, patched_services):
     pipeline_run_id = "test-run-parallel-123"
     morning_note_id = "test-note-parallel-123"
 
-    state = create_initial_state(
+    state = create_initial_state_multi(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
         morning_note_id=morning_note_id
     )
@@ -280,9 +279,9 @@ async def test_sse_note_ready_after_editor(test_graph, patched_services):
     pipeline_run_id = "test-run-note-ready-123"
     morning_note_id = "test-note-note-ready-123"
 
-    state = create_initial_state(
+    state = create_initial_state_multi(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
         morning_note_id=morning_note_id
     )
@@ -408,9 +407,9 @@ async def test_sse_queue_cleanup_on_completion(test_graph, patched_services):
     pipeline_run_id = "test-run-cleanup-123"
     morning_note_id = "test-note-cleanup-123"
 
-    state = create_initial_state(
+    state = create_initial_state_multi(
         manager_id=1,
-        company_ticker="PETR4",
+        company_tickers=["PETR4"],
         pipeline_run_id=pipeline_run_id,
         morning_note_id=morning_note_id
     )
