@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from app.agents.finalize import finalize_morning_note_node
@@ -126,5 +127,38 @@ async def test_ping_fires_on_successful_completion() -> None:
         result = await finalize_morning_note_node(state)
 
     mock_get.assert_called_once()
+    assert result["flags"] == []
+    assert "data_freshness" in result
+
+
+@pytest.mark.asyncio
+async def test_ping_not_fired_on_no_healthcheck_url() -> None:
+    state = create_initial_state(
+        manager_id=1,
+        company_tickers=["PETR4"],
+        pipeline_run_id="run-1",
+        morning_note_id="1",
+    )
+    state["manager_decision"] = "approved"
+
+    mock_session = AsyncMock()
+    mock_result = AsyncMock()
+    mock_result.rowcount = 1
+    mock_session.execute = AsyncMock(return_value=mock_result)
+    mock_txn = AsyncMock()
+    mock_txn.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_txn.__aexit__ = AsyncMock(return_value=None)
+    mock_session.begin = lambda: mock_txn
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=None)
+
+    with (
+        patch("app.agents.finalize.SessionLocal", return_value=mock_session),
+        patch("app.agents.finalize.httpx.get") as mock_get,
+        patch("app.agents.finalize.settings.HEALTHCHECKS_IO_URL", None),
+    ):
+        result = await finalize_morning_note_node(state)
+
+    mock_get.assert_not_called()
     assert result["flags"] == []
     assert "data_freshness" in result
