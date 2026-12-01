@@ -98,3 +98,91 @@ def test_run_pipeline_happy_path():
     assert captured["ctx"] == captured["tid"]
     uuid.UUID(captured["tid"])
     assert wp.current_pipeline_run_id.get() is None
+
+
+def test_watchdog_alerts_when_no_completed_note():
+    wp._loop = asyncio.new_event_loop()
+
+    mock_session = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalar.return_value = 0
+    mock_session.execute = AsyncMock(return_value=mock_result)
+
+    mock_channel = MagicMock()
+    mock_channel._bot.send_message = AsyncMock()
+
+    try:
+        with patch.object(wp, "SessionLocal") as mock_session_class:
+            mock_session_class.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session_class.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            with patch.object(wp, "build_telegram_channel", return_value=mock_channel):
+                wp.watchdog_deploy_check()
+
+        mock_channel._bot.send_message.assert_awaited_once()
+    finally:
+        wp._loop.close()
+
+
+def test_watchdog_dont_alert_when_completed_note_exists():
+    wp._loop = asyncio.new_event_loop()
+
+    mock_session = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalar.return_value = 1
+    mock_session.execute = AsyncMock(return_value=mock_result)
+
+    try:
+        with patch.object(wp, "SessionLocal") as mock_session_class:
+            mock_session_class.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session_class.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            with patch.object(wp, "build_telegram_channel") as mock_build_channel:
+                wp.watchdog_deploy_check()
+
+        mock_build_channel.assert_not_called()
+    finally:
+        wp._loop.close()
+
+
+def test_watchdog_telegram_failure_does_not_crash():
+    wp._loop = asyncio.new_event_loop()
+
+    mock_session = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalar.return_value = 0
+    mock_session.execute = AsyncMock(return_value=mock_result)
+
+    mock_channel = MagicMock()
+    mock_channel._bot.send_message = AsyncMock(side_effect=Exception("Telegram API failure"))
+
+    try:
+        with patch.object(wp, "SessionLocal") as mock_session_class:
+            mock_session_class.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session_class.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            with patch.object(wp, "build_telegram_channel", return_value=mock_channel):
+                wp.watchdog_deploy_check()
+
+        mock_channel._bot.send_message.assert_awaited_once()
+    finally:
+        wp._loop.close()
+
+def test_watchdog_telegram__channel_none_skips_alert():
+    wp._loop = asyncio.new_event_loop()
+
+    mock_session = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalar.return_value = 0
+    mock_session.execute = AsyncMock(return_value=mock_result)
+
+    try:
+        with patch.object(wp, "SessionLocal") as mock_session_class:
+            mock_session_class.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session_class.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            with patch.object(wp, "build_telegram_channel", return_value=None):
+                wp.watchdog_deploy_check()
+
+    finally:
+        wp._loop.close()

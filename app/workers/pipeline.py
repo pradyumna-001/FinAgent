@@ -19,6 +19,7 @@ from app.db.session import SessionLocal
 from app.db.session import engine as get_engine
 from app.graph.pipeline import compile_graph
 from app.graph.state import create_initial_state
+from app.services.channels.factory import build_telegram_channel
 from app.services.portfolio import get_portfolio_tickers
 from app.workers.exceptions import WorkerNotInitializedError
 
@@ -57,6 +58,10 @@ celery_app.conf.update(
         },
         "run-daily-pipelines-for-all-portfolios": {
             "task": "app.workers.pipeline.run_daily_pipelines_for_all_portfolios",
+            "schedule": crontab(hour=9, minute=30),  # 9:30 UTC = 6:30 AM BRT
+        },
+        "watchdog-deploy-check": {
+            "task": "app.workers.pipeline.watchdog_deploy_check",
             "schedule": crontab(hour=9, minute=30),  # 9:30 UTC = 6:30 AM BRT
         },
     },
@@ -212,3 +217,39 @@ def run_daily_pipeline_for_portfolio(
         _loop.run_until_complete(_run())
     finally:
         current_pipeline_run_id.reset(token)
+
+
+@celery_app.task(bind=True, ignore_result=True)
+def watchdog_deploy_check(self) -> None:
+    if _loop is None:
+        raise WorkerNotInitializedError("The worker is not initialized because loop is None")
+
+    async def _check():
+        async with SessionLocal() as session:
+            result = await session.execute(
+                select(func.count(MorningNote.id)).where(
+                    MorningNote.status == MorningNoteStatus.COMPLETED,
+                    func.date(MorningNote.generated_at) == date.today()
+                )
+            )
+            count = result.scalar()
+            return count
+
+    completed_count = _loop.run_until_complete(_check())
+
+    if completed_count == 0:
+        logger.error("watchdog: no completed morning note by 06:30 BRT")
+
+        channel = build_telegram_channel()
+        if channel is not None:
+            try:
+                async def _send_alert():
+                    await channel._bot.send_message(
+                        chat_id=channel._chat_id,
+                        text="Alerta watchdog: Nenhuma nota matinal concluída até 06:30 BRT.",
+                    )
+
+                _loop.run_until_complete(_send_alert())
+            except Exception:
+                logger.exception("watchdog: failed to send Telegram alert")
+

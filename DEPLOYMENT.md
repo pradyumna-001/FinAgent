@@ -26,11 +26,11 @@ docker-compose ps
 # All services should show "healthy"
 
 # Run migrations
-export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:finagent_secure_pass@localhost:5432/finagent"
+export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
 uv run alembic upgrade heads
 
 # Start API server
-export DATABASE_URL="postgresql+asyncpg://finagent:finagent_secure_pass@localhost:5432/finagent"
+export DATABASE_URL="postgresql+asyncpg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
 export REDIS_URL="redis://localhost:6379/0"
 export TAVILY_API_KEY="tvly-..."
 export NVIDIA_API_KEY="nvapi-..."
@@ -54,6 +54,9 @@ uv run uvicorn app.main:app --reload --port 8000
 | `LANGCHAIN_API_KEY` | No | LangSmith tracing |
 | `LANGCHAIN_TRACING_V2` | No | Set `true` to enable |
 | `SECRET_KEY` | Yes | FastAPI secret |
+| `HEALTHCHECKS_IO_URL` | No | Healthchecks.io ping URL for deploy watchdog |
+| `TELEGRAM_BOT_TOKEN` | No | Telegram bot token for watchdog alerts |
+| `TELEGRAM_CHAT_ID` | No | Telegram chat ID for watchdog alerts |
 
 Create `.env` from `.env.example`:
 ```bash
@@ -69,8 +72,8 @@ uv run pytest tests/unit/ -v
 
 # Integration tests (requires Docker PostgreSQL)
 docker-compose up -d postgres_vector redis
-export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:finagent_secure_pass@localhost:5432/finagent"
-export DATABASE_URL="postgresql+asyncpg://finagent:finagent_secure_pass@localhost:5432/finagent"
+export MIGRATION_DATABASE_URL="postgresql+psycopg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
+export DATABASE_URL="postgresql+asyncpg://finagent:${POSTGRES_PASSWORD}@localhost:5432/finagent"
 uv run alembic upgrade heads
 uv run pytest tests/integration/ -v
 
@@ -108,7 +111,7 @@ uv run python scripts/run_pipeline.py
 # - ElastiCache Redis 7.2 (AOF enabled, cluster mode disabled)
 # - ECS Cluster (Fargate)
 # - ALB for FastAPI
-# - Secrets Manager (all API keys + DB URLs)
+# - SSM Parameter Store (all API keys + DB URLs)
 # - CloudWatch Log Groups + Dashboards + Alarms
 # - S3 + CloudFront for frontend (Phase 5)
 ```
@@ -152,13 +155,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
     "image": "<account>.dkr.ecr.<region>.amazonaws.com/finagent:latest",
     "portMappings": [{"containerPort": 8000, "protocol": "tcp"}],
     "environment": [
-      {"name": "DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/DATABASE_URL"},
-      {"name": "REDIS_URL", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/REDIS_URL"},
-      {"name": "TAVILY_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/TAVILY_API_KEY"},
-      {"name": "NVIDIA_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/NVIDIA_API_KEY"},
-      {"name": "LANGCHAIN_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/LANGCHAIN_API_KEY"},
+      {"name": "DATABASE_URL", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/DATABASE_URL"},
+      {"name": "REDIS_URL", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/REDIS_URL"},
+      {"name": "TAVILY_API_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/TAVILY_API_KEY"},
+      {"name": "NVIDIA_API_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/NVIDIA_API_KEY"},
+      {"name": "LANGCHAIN_API_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/LANGCHAIN_API_KEY"},
       {"name": "LANGCHAIN_TRACING_V2", "value": "true"},
-      {"name": "SECRET_KEY", "valueFrom": "arn:aws:secretsmanager:...:secret:finagent/SECRET_KEY"}
+      {"name": "SECRET_KEY", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/SECRET_KEY"}
     ],
     "logConfiguration": {
       "logDriver": "awslogs",
@@ -207,7 +210,72 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 }
 ```
 
-### Docker Image Build
+#### Deploy Watchdog Task
+
+The watchdog runs as a scheduled Celery Beat task (`watchdog_deploy_check`) at 09:30 UTC (06:30 BRT). It queries the `morning_notes` table for rows with `status='completed'` generated today. If none are found, it logs an error and sends a Telegram alert to the configured chat.
+
+The task is part of `beat_schedule` in `app/workers/pipeline.py` and runs on the same `finagent-beat` container as the pipeline schedule. No separate ECS task definition is needed.
+
+Required environment variables:
+- `HEALTHCHECKS_IO_URL` — ping URL (optional; if unset, ping is skipped)
+- `TELEGRAM_BOT_TOKEN` — Telegram bot token (optional; if unset, alert is log-only)
+- `TELEGRAM_CHAT_ID` — Telegram chat ID for alerts
+
+### Secrets Management
+
+All production secrets are stored in **AWS SSM Parameter Store** (Standard tier, free) and injected as environment variables at container startup via ECS task definition `valueFrom` references.
+
+#### Parameter naming convention
+
+```
+/finagent/<environment>/<SECRET_NAME>
+```
+
+Examples:
+- `/finagent/prod/SECRET_KEY`
+- `/finagent/prod/DATABASE_URL`
+- `/finagent/prod/REDIS_URL`
+- `/finagent/prod/TAVILY_API_KEY`
+- `/finagent/prod/NVIDIA_API_KEY`
+- `/finagent/prod/LANGCHAIN_API_KEY`
+- `/finagent/prod/GOOGLE_SERVICE_ACCOUNT_JSON_PATH`
+
+Parameters are stored as `SecureString` type (encrypted at rest with AWS KMS).
+
+#### IAM permissions
+
+The ECS task execution role needs:
+```
+ssm:GetParameter on arn:aws:ssm:<region>:<account-id>:parameter/finagent/prod/*
+```
+
+#### Retrieval path
+
+```
+SSM Parameter Store → ECS injects as env var → pydantic-settings reads os.environ → app
+```
+
+1. Parameters are created in SSM (via AWS Console or CLI) before deployment.
+2. ECS task definition references each parameter via `valueFrom` with an SSM ARN.
+3. The ECS agent resolves and decrypts the parameter at container startup, injecting it as an environment variable inside the container.
+4. The FastAPI app reads the value through `app.core.config.Settings` (pydantic-settings) — **no AWS SDK or boto3 in application code**.
+
+#### Local development
+
+Copy `.env.example` to `.env` (gitignored) and fill in real values:
+```bash
+cp .env.example .env
+# Edit .env with your keys
+```
+
+The app reads `.env` automatically via `SettingsConfigDict(env_file=".env")`.
+
+#### What to avoid
+
+- Never commit `.env` with real secrets (`.env` is gitignored).
+- Never hardcode secrets in `docker-compose.yml` or container images.
+- No default fallback values for required secrets — if `POSTGRES_PASSWORD` or any required env var is missing, the container fails to start (fail-visible principle).
+
 
 ```bash
 # Build multi-platform
@@ -258,6 +326,7 @@ celery -A app.workers.pipeline inspect ping
 - **CloudWatch**: Logs at `/finagent/api`, `/finagent/celery`, `/finagent/pipeline`
 - **Dashboards**: Pipeline duration, agent failures, queue depth, token cost
 - **Alarms**: SNS → email for pipeline_failure, API error rate, queue depth, Redis memory, confidence score
+- **Deploy Watchdog**: Telegram alert if no successful morning note by 06:30 BRT (see Deploy Watchdog Task)
 
 ---
 
