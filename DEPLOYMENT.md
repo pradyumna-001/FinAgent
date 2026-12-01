@@ -54,6 +54,9 @@ uv run uvicorn app.main:app --reload --port 8000
 | `LANGCHAIN_API_KEY` | No | LangSmith tracing |
 | `LANGCHAIN_TRACING_V2` | No | Set `true` to enable |
 | `SECRET_KEY` | Yes | FastAPI secret |
+| `HEALTHCHECKS_IO_URL` | No | Healthchecks.io ping URL for deploy watchdog |
+| `TELEGRAM_BOT_TOKEN` | No | Telegram bot token for watchdog alerts |
+| `TELEGRAM_CHAT_ID` | No | Telegram chat ID for watchdog alerts |
 
 Create `.env` from `.env.example`:
 ```bash
@@ -207,6 +210,17 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 }
 ```
 
+#### Deploy Watchdog Task
+
+The watchdog runs as a scheduled Celery Beat task (`watchdog_deploy_check`) at 09:30 UTC (06:30 BRT). It queries the `morning_notes` table for rows with `status='completed'` generated today. If none are found, it logs an error and sends a Telegram alert to the configured chat.
+
+The task is part of `beat_schedule` in `app/workers/pipeline.py` and runs on the same `finagent-beat` container as the pipeline schedule. No separate ECS task definition is needed.
+
+Required environment variables:
+- `HEALTHCHECKS_IO_URL` — ping URL (optional; if unset, ping is skipped)
+- `TELEGRAM_BOT_TOKEN` — Telegram bot token (optional; if unset, alert is log-only)
+- `TELEGRAM_CHAT_ID` — Telegram chat ID for alerts
+
 ### Secrets Management
 
 All production secrets are stored in **AWS SSM Parameter Store** (Standard tier, free) and injected as environment variables at container startup via ECS task definition `valueFrom` references.
@@ -312,6 +326,7 @@ celery -A app.workers.pipeline inspect ping
 - **CloudWatch**: Logs at `/finagent/api`, `/finagent/celery`, `/finagent/pipeline`
 - **Dashboards**: Pipeline duration, agent failures, queue depth, token cost
 - **Alarms**: SNS → email for pipeline_failure, API error rate, queue depth, Redis memory, confidence score
+- **Deploy Watchdog**: Telegram alert if no successful morning note by 06:30 BRT (see Deploy Watchdog Task)
 
 ---
 
