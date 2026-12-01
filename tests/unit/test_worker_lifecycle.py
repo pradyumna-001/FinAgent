@@ -105,7 +105,7 @@ def test_watchdog_alerts_when_no_completed_note():
 
     mock_session = AsyncMock()
     mock_result = MagicMock()
-    mock_result.scalar.return_value = 0  
+    mock_result.scalar.return_value = 0
     mock_session.execute = AsyncMock(return_value=mock_result)
 
     mock_channel = MagicMock()
@@ -129,7 +129,7 @@ def test_watchdog_dont_alert_when_completed_note_exists():
 
     mock_session = AsyncMock()
     mock_result = MagicMock()
-    mock_result.scalar.return_value = 1  
+    mock_result.scalar.return_value = 1
     mock_session.execute = AsyncMock(return_value=mock_result)
 
     try:
@@ -150,7 +150,7 @@ def test_watchdog_telegram_failure_does_not_crash():
 
     mock_session = AsyncMock()
     mock_result = MagicMock()
-    mock_result.scalar.return_value = 0  
+    mock_result.scalar.return_value = 0
     mock_session.execute = AsyncMock(return_value=mock_result)
 
     mock_channel = MagicMock()
@@ -173,7 +173,7 @@ def test_watchdog_telegram__channel_none_skips_alert():
 
     mock_session = AsyncMock()
     mock_result = MagicMock()
-    mock_result.scalar.return_value = 0  
+    mock_result.scalar.return_value = 0
     mock_session.execute = AsyncMock(return_value=mock_result)
 
     try:
