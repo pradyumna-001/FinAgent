@@ -8,8 +8,10 @@ decision, the morning note stays in 'pending' state so it can be re-triggered.
 import logging
 from datetime import UTC, datetime
 
+import httpx
 from sqlalchemy import text
 
+from app.core.config import settings
 from app.db.models import MorningNoteStatus
 from app.db.session import SessionLocal
 from app.graph.state import AgentState
@@ -30,7 +32,6 @@ async def finalize_morning_note_node(state: AgentState) -> dict:
     manager_id = state.get("manager_id")
     pipeline_run_id = state.get("pipeline_run_id")
 
-    # Only finalize on approval
     if decision != "approved":
         logger.info(
             "finalize: skipping (decision not approved)",
@@ -68,6 +69,7 @@ async def finalize_morning_note_node(state: AgentState) -> dict:
     )
 
     new_flags = []
+    ping_sent = False
 
     try:
         async with SessionLocal() as session:
@@ -83,7 +85,6 @@ async def finalize_morning_note_node(state: AgentState) -> dict:
                     {"status": MorningNoteStatus.COMPLETED.value, "nid": int(morning_note_id)},
                 )
 
-                # SQLAlchemy 2.0 Result has rowcount attribute
                 rowcount = result.rowcount
                 if rowcount is None or rowcount == 0:
                     logger.warning(
@@ -98,6 +99,15 @@ async def finalize_morning_note_node(state: AgentState) -> dict:
                         severity=Severity.WARNING,
                         message=f"MorningNote {morning_note_id} not found for finalize"
                     ))
+                else:
+                    ping_sent = True
+                    logger.info(
+                        "finalize: morning note updated",
+                        extra={
+                            "pipeline_run_id": pipeline_run_id,
+                            "morning_note_id": morning_note_id,
+                        },
+                    )
 
     except Exception as e:
         logger.exception(
@@ -123,6 +133,26 @@ async def finalize_morning_note_node(state: AgentState) -> dict:
             "timestamp": datetime.now(UTC).isoformat(),
         },
     )
+
+    if ping_sent and settings.HEALTHCHECKS_IO_URL:
+        try:
+            response = httpx.get(settings.HEALTHCHECKS_IO_URL, timeout=5)
+            response.raise_for_status()
+        except Exception as e:
+            logger.warning(
+                "finalize: failed to ping healthchecks.io",
+                extra={
+                    "pipeline_run_id": pipeline_run_id,
+                    "morning_note_id": morning_note_id,
+                    "error": str(e),
+                    "error_type": type(e).__name__,
+                },
+            )
+            new_flags.append(DataFlag(
+                source="finalize_node",
+                severity=Severity.WARNING,
+                message=f"Failed to ping healthchecks.io: {e}"
+            ))
 
     return {
         "data_freshness": {"finalize": datetime.now(UTC)},

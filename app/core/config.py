@@ -29,5 +29,6 @@ class Settings(BaseSettings):
     TELEGRAM_CHAT_ID: int | None = Field(default=None, description="Gestor chat ID for note delivery")
     TELEGRAM_POLL_TIMEOUT_S: int = Field(default=30, description="Long-polling timeout per getUpdates call")
     APPROVAL_TIMEOUT_S: int = Field(default=1800, description="Time budget to await a gestor decision")
+    HEALTHCHECKS_IO_URL: str | None = Field(default=None, description="Healthchecks.io ping URL for deploy watchdog")
 
 settings = Settings()
