@@ -167,4 +167,22 @@ def test_watchdog_telegram_failure_does_not_crash():
         mock_channel._bot.send_message.assert_awaited_once()
     finally:
         wp._loop.close()
-    
+
+def test_watchdog_telegram__channel_none_skips_alert():
+    wp._loop = asyncio.new_event_loop()
+
+    mock_session = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalar.return_value = 0  
+    mock_session.execute = AsyncMock(return_value=mock_result)
+
+    try:
+        with patch.object(wp, "SessionLocal") as mock_session_class:
+            mock_session_class.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session_class.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            with patch.object(wp, "build_telegram_channel", return_value=None):
+                wp.watchdog_deploy_check()
+
+    finally:
+        wp._loop.close()
