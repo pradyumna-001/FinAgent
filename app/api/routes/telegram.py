@@ -18,6 +18,24 @@ router = APIRouter(tags=["telegram"])
 async def capture_telegram_chat(
     manager: Annotated[Manager, Depends(get_current_manager)],
 ) -> dict[str, int]:
+    """
+    Capture the authenticated manager's Telegram chat_id.
+
+    Calls Telegram getUpdates, filters updates whose message text
+    contains the manager's email (case-insensitive), selects the most
+    recent match, and persists chat_id on the manager's row.
+
+    Args:
+        manager: Authenticated manager from JWT (dependency).
+
+    Returns:
+        dict with the captured telegram_chat_id.
+
+    Raises:
+        ApiError: 503 if Telegram bot token is not configured.
+        ApiError: 502 if Telegram API call fails.
+        ApiError: 404 if no message containing the manager email is found.
+    """
     if not settings.TELEGRAM_BOT_TOKEN:
         raise ApiError(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
