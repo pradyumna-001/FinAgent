@@ -15,3 +15,17 @@ class TriggerResponse(BaseModel):
     portfolio_id: int
     tickers_count: int
     status: Literal["pending"] = "pending"
+
+
+class AdminCreateManagerRequest(BaseModel):
+    name: str
+    email: str
+    password_hash: str
+
+
+class AdminCreateManagerResponse(BaseModel):
+    id: int
+    name: str
+    email: str
+    is_admin: bool
+    telegram_chat_id: int | None

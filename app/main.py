@@ -16,10 +16,12 @@ from app.api.errors import (
     json_response_from_api_error,
     translate,
 )
+from app.api.routes.admin import router as admin_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.morning_notes import router as morning_notes_router
 from app.api.routes.pipeline import router as pipeline_router
+from app.api.routes.telegram import router as telegram_router
 from app.core.config import settings
 from app.db.session import engine
 from app.middleware.correlation import CorrelationMiddleware
@@ -48,6 +50,8 @@ app.include_router(auth_router)
 app.include_router(morning_notes_router)
 app.include_router(pipeline_router)
 app.include_router(feedback_router)
+app.include_router(admin_router)
+app.include_router(telegram_router)
 
 
 @app.get("/health")
