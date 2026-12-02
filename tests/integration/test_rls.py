@@ -70,15 +70,14 @@ async def test_rls_filters_by_manager_id(finagent_app_role: str) -> None:
 
 
 @pytest.mark.serial
-async def test_rls_managers_world_readable(finagent_app_role: str) -> None:
+async def test_rls_managers_isolated(finagent_app_role: str) -> None:
     conn = await _connect_as_role(finagent_app_role)
     try:
         await _set_manager_id(conn, "2")
-        # Fixture inserts managers 2 and 3; RLS policy is world-readable so all are visible
-        # At least 2 should be visible (our test data)
-        assert await conn.fetchval("SELECT count(*) FROM managers") >= 2
+        # RLS policy is manager-isolation: each manager sees only their own row
+        assert await conn.fetchval("SELECT count(*) FROM managers") == 1
         await _set_manager_id(conn, "3")
-        assert await conn.fetchval("SELECT count(*) FROM managers") >= 2
+        assert await conn.fetchval("SELECT count(*) FROM managers") == 1
     finally:
         await conn.close()
 
