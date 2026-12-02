@@ -11,18 +11,18 @@ from app.core.config import settings
 from app.services.channels.telegram_channel import TelegramChannel
 
 
-def build_telegram_channel() -> TelegramChannel | None:
-    """Build a TelegramChannel from settings, or None if not configured.
+def build_telegram_channel(chat_id: int | None = None) -> TelegramChannel | None:
+    """Build a TelegramChannel for the given chat, or the configured default.
 
-    Reads TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, and REDIS_URL from
-    application settings. Returns None when bot token or chat id is missing,
-    signaling that the send node should treat channel delivery as unavailable.
+    Reads TELEGRAM_BOT_TOKEN and REDIS_URL from application settings. Uses
+    ``chat_id`` when provided, otherwise falls back to TELEGRAM_CHAT_ID.
+    Returns None when the bot token or effective chat id is missing.
 
     Returns:
         TelegramChannel if credentials are present, None otherwise.
     """
     telegram_bot_token = settings.TELEGRAM_BOT_TOKEN
-    telegram_chat_id = settings.TELEGRAM_CHAT_ID
+    telegram_chat_id = chat_id if chat_id is not None else settings.TELEGRAM_CHAT_ID
     redis_url = settings.REDIS_URL
 
     if (telegram_bot_token is None or telegram_chat_id is None):
