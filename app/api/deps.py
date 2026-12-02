@@ -37,6 +37,19 @@ async def get_current_manager(
     return manager
 
 
+async def get_admin_manager(
+        manager: Annotated[Manager, Depends(get_current_manager)]
+) -> Manager:
+    if not manager.is_admin:
+        raise ApiError(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code=ErrorCodes.FORBIDDEN,
+            message="Admin privileges required",
+        )
+
+    return manager
+
+
 def get_analysis_service() -> AnalysisService:
     return AnalysisService(
         openai_client=None,
