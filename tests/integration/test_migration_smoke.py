@@ -1,4 +1,8 @@
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from tests.conftest import _get_test_engine
 
 from ._helpers import fetch_scalar
 
@@ -17,6 +21,33 @@ async def test_initial_schema_creates_six_tables(migrated_db_url: str) -> None:
         "('managers','companies','portfolios', 'portfolio_holdings','morning_notes', 'recommendations')",
     )
     assert n == 6
+
+
+@pytest.mark.asyncio
+@pytest.mark.serial
+@pytest.mark.usefixtures("migrated_db_url")
+async def test_manager_telegram_and_admin_columns_match_schema() -> None:
+    engine, _ = _get_test_engine()
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async with session_factory() as session:
+        result = await session.execute(
+            text(
+                "SELECT column_name, data_type, is_nullable "
+                "FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = 'managers' "
+                "AND column_name IN ('telegram_chat_id', 'is_admin')"
+            )
+        )
+        columns = {
+            row.column_name: (row.data_type, row.is_nullable)
+            for row in result
+        }
+
+    assert columns == {
+        "telegram_chat_id": ("bigint", "YES"),
+        "is_admin": ("boolean", "NO"),
+    }
 
 
 @pytest.mark.asyncio
