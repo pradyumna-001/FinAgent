@@ -1,10 +1,7 @@
 import logging
 from datetime import UTC, datetime
+from typing import cast
 
-from sqlalchemy import select, text
-
-from app.db.models import Manager
-from app.db.session import SessionLocal
 from app.graph.state import AgentState
 from app.services.channels.base import NotePayload
 from app.services.channels.factory import build_telegram_channel
@@ -93,15 +90,7 @@ async def send_note_node(state: AgentState) -> dict:
             "data_freshness": {"send": datetime.now(UTC)}
         }
 
-    async with SessionLocal() as session:
-        async with session.begin():
-            await session.execute(
-                text(f"SET LOCAL app.manager_id = '{int(state['manager_id'])}'")
-            )
-            result = await session.execute(
-                select(Manager.telegram_chat_id).where(Manager.id == state["manager_id"])
-            )
-            manager_chat_id = result.scalar_one_or_none()
+    manager_chat_id = cast(int | None, state.get("manager_chat_id"))
 
     if manager_chat_id is None:
         new_flags.append(DataFlag(

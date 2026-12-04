@@ -10,8 +10,9 @@ import logging
 from datetime import UTC, datetime
 
 from langgraph.types import interrupt
-from sqlalchemy import text
+from sqlalchemy import select, text
 
+from app.db.models import Manager
 from app.db.session import SessionLocal
 from app.graph.state import AgentState
 from app.services.sse import sse_service
@@ -69,6 +70,17 @@ async def approval_gate_node(state: AgentState) -> dict:
             "data_freshness": {"approval_gate": datetime.now(UTC)}
         }
 
+    # Look up manager's Telegram chat_id before interrupt
+    async with SessionLocal() as session:
+        async with session.begin():
+            await session.execute(
+                text(f"SET LOCAL app.manager_id = {int(state['manager_id'])}")
+            )
+            result = await session.execute(
+                select(Manager.telegram_chat_id).where(Manager.id == state["manager_id"])
+            )
+            manager_chat_id = result.scalar_one_or_none()
+
     # Include both singular (for backward compatibility with single-ticker tests)
     # and plural (for multi-ticker) recommendation IDs in interrupt payload
     current_ticker = state.get("current_ticker")
@@ -77,6 +89,7 @@ async def approval_gate_node(state: AgentState) -> dict:
         "recommendations": {t: rec for t, rec in recommendations_dict.items()},
         "recommendation_ids": {t: rec_ids.get(t) for t in recommendations_dict},
         "recommendation_id": rec_id_single,  # backward compat for single-ticker tests
+        "manager_chat_id": manager_chat_id,  # pass to send_node via state
     })
 
     if decision == "approved":
@@ -116,6 +129,7 @@ async def approval_gate_node(state: AgentState) -> dict:
     return {
         "manager_decision": manager_decision,
         "decision_channel": "telegram" if manager_decision else None,
+        "manager_chat_id": manager_chat_id,
         "data_freshness": {"approval_gate": datetime.now(UTC)},
         "flags": new_flags,
     }

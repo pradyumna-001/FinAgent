@@ -1,22 +1,12 @@
 """Unit tests for send_note_node (multi-ticker)."""
 
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from app.agents.send import send_note_node
 from app.graph.state import create_initial_state
 from app.utils.flags import Severity
-
-
-def _mock_manager_session(chat_id: int | None) -> AsyncMock:
-    result = Mock()
-    result.scalar_one_or_none.return_value = chat_id
-    session = AsyncMock()
-    session.begin = Mock(return_value=session)
-    session.execute = AsyncMock(return_value=result)
-    session.__aenter__.return_value = session
-    return session
 
 
 @pytest.mark.asyncio
@@ -67,12 +57,9 @@ async def test_send_node_multi_ticker_success() -> None:
         "PETR4": {"send": 0.95},
         "VALE3": {"send": 0.85},
     }
+    state["manager_chat_id"] = 12345
 
-    session = _mock_manager_session(12345)
-    with (
-        patch("app.agents.send.SessionLocal", return_value=session),
-        patch("app.agents.send.build_telegram_channel") as mock_build,
-    ):
+    with patch("app.agents.send.build_telegram_channel") as mock_build:
         mock_channel = AsyncMock()
         mock_channel.send_note = AsyncMock()
         mock_build.return_value = mock_channel
@@ -102,12 +89,9 @@ async def test_send_node_without_manager_chat_skips_delivery() -> None:
     state["recommendations"] = {
         "PETR4": {"action": "buy", "confidence": 0.9, "justification": "Strong"},
     }
+    # No manager_chat_id in state
 
-    session = _mock_manager_session(None)
-    with (
-        patch("app.agents.send.SessionLocal", return_value=session),
-        patch("app.agents.send.build_telegram_channel") as mock_build,
-    ):
+    with patch("app.agents.send.build_telegram_channel") as mock_build:
         result = await send_note_node(state)
 
     assert len(result["flags"]) == 1
