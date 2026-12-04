@@ -87,6 +87,7 @@ class AgentState(TypedDict):
     pipeline_run_id: str
     morning_note_id: str
     manager_id: int
+    manager_chat_id: int | None
     company_tickers: list[str]
     current_ticker: str
 
@@ -117,6 +118,7 @@ def create_initial_state(
     company_tickers: list[str],
     pipeline_run_id: str,
     morning_note_id: str,
+    manager_chat_id: int | None = None,
 ) -> AgentState:
     """Create initial multi-ticker AgentState.
 
@@ -137,6 +139,7 @@ def create_initial_state(
     """
     return {
         "manager_id": manager_id,
+        "manager_chat_id": manager_chat_id,
         "company_tickers": company_tickers,
         "current_ticker": "",
         "pipeline_run_id": pipeline_run_id,

@@ -10,9 +10,8 @@ import logging
 from datetime import UTC, datetime
 
 from langgraph.types import interrupt
-from sqlalchemy import select, text
+from sqlalchemy import text
 
-from app.db.models import Manager
 from app.db.session import SessionLocal
 from app.graph.state import AgentState
 from app.services.sse import sse_service
@@ -70,16 +69,8 @@ async def approval_gate_node(state: AgentState) -> dict:
             "data_freshness": {"approval_gate": datetime.now(UTC)}
         }
 
-    # Look up manager's Telegram chat_id before interrupt
-    async with SessionLocal() as session:
-        async with session.begin():
-            await session.execute(
-                text(f"SET LOCAL app.manager_id = {int(state['manager_id'])}")
-            )
-            result = await session.execute(
-                select(Manager.telegram_chat_id).where(Manager.id == state["manager_id"])
-            )
-            manager_chat_id = result.scalar_one_or_none()
+    # Read manager_chat_id from state (set by API trigger via initial state)
+    manager_chat_id = state.get("manager_chat_id")
 
     # Include both singular (for backward compatibility with single-ticker tests)
     # and plural (for multi-ticker) recommendation IDs in interrupt payload

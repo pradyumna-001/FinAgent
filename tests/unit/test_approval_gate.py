@@ -1,21 +1,10 @@
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import patch
 
 import pytest
 
 from app.agents.approval_gate import approval_gate_node
 from app.graph.state import create_initial_state
 from app.utils.flags import Severity
-
-
-def _mock_chat_id_session(chat_id: int | None) -> Mock:
-    result = Mock()
-    result.scalar_one_or_none.return_value = chat_id
-    session = Mock()
-    session.begin = Mock(return_value=session)
-    session.execute = AsyncMock(return_value=result)
-    session.__aenter__ = AsyncMock(return_value=session)
-    session.__aexit__ = AsyncMock(return_value=None)
-    return Mock(return_value=session)
 
 
 @pytest.mark.asyncio
@@ -28,8 +17,7 @@ async def test_approval_gate_node_no_recommendations() -> None:
     )
     state["recommendations"] = {}
 
-    with patch("app.agents.approval_gate.SessionLocal", _mock_chat_id_session(None)):
-        result = await approval_gate_node(state)
+    result = await approval_gate_node(state)
     assert "flags" in result
     assert len(result["flags"]) == 1
     assert result["flags"][0].source == "approval_gate_node"
@@ -58,8 +46,7 @@ async def test_approval_gate_node_invalid_decision() -> None:
     }
 
     with patch("app.agents.approval_gate.interrupt") as mock_interrupt, \
-         patch("app.agents.approval_gate.session_write_decision") as mock_write, \
-         patch("app.agents.approval_gate.SessionLocal", _mock_chat_id_session(None)):
+         patch("app.agents.approval_gate.session_write_decision") as mock_write:
 
         mock_interrupt.return_value = "invalid_decision"
         mock_write.return_value = None
@@ -88,6 +75,7 @@ async def test_approval_gate_node_valid_decision() -> None:
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
         morning_note_id="1",
+        manager_chat_id=12345
     )
     state["recommendation_id"] = {"PETR4": 123}
     state["recommendations"] = {
@@ -99,8 +87,7 @@ async def test_approval_gate_node_valid_decision() -> None:
     }
 
     with patch("app.agents.approval_gate.interrupt") as mock_interrupt, \
-         patch("app.agents.approval_gate.session_write_decision") as mock_write, \
-         patch("app.agents.approval_gate.SessionLocal", _mock_chat_id_session(12345)):
+         patch("app.agents.approval_gate.session_write_decision") as mock_write:
 
         mock_interrupt.return_value = "approved"
         mock_write.return_value = None

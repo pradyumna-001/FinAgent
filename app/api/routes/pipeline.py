@@ -60,6 +60,12 @@ async def trigger_pipeline(
         )
         tickers_count = ticker_count.scalar() or 0
 
+        # Fetch manager's telegram_chat_id for per-manager Telegram routing
+        result = await session.execute(
+            select(Manager.telegram_chat_id).where(Manager.id == manager.id)
+        )
+        manager_chat_id = result.scalar_one_or_none()
+
     response = TriggerResponse(
         portfolio_id=payload.portfolio_id,
         tickers_count=tickers_count
@@ -70,7 +76,8 @@ async def trigger_pipeline(
         manager_id=manager.id,
         portfolio_id=payload.portfolio_id,
         pipeline_run_id=str(response.pipeline_run_id),
-        morning_note_id=str(response.morning_note_id)
+        morning_note_id=str(response.morning_note_id),
+        manager_chat_id=manager_chat_id
     )
 
     return JSONResponse(
