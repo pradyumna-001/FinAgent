@@ -158,7 +158,8 @@ def run_daily_pipeline_for_portfolio(
     manager_id: int,
     portfolio_id: int,
     pipeline_run_id: str,
-    _api_morning_note_id: str
+    _api_morning_note_id: str,
+    manager_chat_id: int | None = None
 ) -> None:
 
     if _graph is None or _loop is None:
@@ -206,7 +207,8 @@ def run_daily_pipeline_for_portfolio(
             manager_id=manager_id,
             company_tickers=tickers,
             pipeline_run_id=pipeline_run_id,
-            morning_note_id=str(morning_note_id)
+            morning_note_id=str(morning_note_id),
+            manager_chat_id=manager_chat_id
         )
 
         await _graph.ainvoke(initial, config={"configurable": {"thread_id": pipeline_run_id}})

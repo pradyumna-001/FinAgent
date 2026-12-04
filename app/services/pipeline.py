@@ -34,7 +34,8 @@ async def run_pipeline_for_portfolio(
     manager_id: int,
     portfolio_id: int,
     pipeline_run_id: str,
-    morning_note_id: str
+    morning_note_id: str,
+    manager_chat_id: int | None = None
 ) -> None:
     """Dispatch the portfolio pipeline to Celery worker.
 
@@ -46,6 +47,7 @@ async def run_pipeline_for_portfolio(
         portfolio_id: Portfolio to generate morning note for.
         pipeline_run_id: Unique pipeline run identifier (from API).
         morning_note_id: Morning note identifier (UUID from API).
+        manager_chat_id: Manager's Telegram chat_id for per-manager routing.
     """
     from app.workers.pipeline import celery_app
 
@@ -55,6 +57,7 @@ async def run_pipeline_for_portfolio(
         kwargs={
             "pipeline_run_id": pipeline_run_id,
             "morning_note_id": morning_note_id,
+            "manager_chat_id": manager_chat_id,
         },
     )
 
