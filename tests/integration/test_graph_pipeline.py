@@ -117,6 +117,7 @@ def test_graph(dev_graph, patched_services):
     from app.agents.quant import quant_agent_node
     from app.agents.risk import risk_agent_node
     from app.agents.send import send_note_node
+    from app.agents.send_full_note import send_full_note_node
     from app.graph.state import AgentState, InvalidStateError
 
     def validated_node(node_fn, name: str):
@@ -143,6 +144,7 @@ def test_graph(dev_graph, patched_services):
     builder.add_node("persist", validated_node(mock_persist, "persist"))
     builder.add_node("send", validated_node(send_note_node, "send"))
     builder.add_node("approval_gate", validated_node(approval_gate_node, "approval_gate"))
+    builder.add_node("send_full_note", validated_node(send_full_note_node, "send_full_note"))
 
     builder.add_edge(START, "macro")
     builder.add_edge("macro", "company")
@@ -153,7 +155,8 @@ def test_graph(dev_graph, patched_services):
     builder.add_edge("editor", "persist")
     builder.add_edge("persist", "send")
     builder.add_edge("send", "approval_gate")
-    builder.add_edge("approval_gate", END)
+    builder.add_edge("approval_gate", "send_full_note")
+    builder.add_edge("send_full_note", END)
 
     return builder.compile(checkpointer=InMemorySaver())
 
