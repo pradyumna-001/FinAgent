@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime
+from typing import cast
 
 from app.graph.state import AgentState
 from app.services.channels.base import NotePayload
@@ -89,7 +90,28 @@ async def send_note_node(state: AgentState) -> dict:
             "data_freshness": {"send": datetime.now(UTC)}
         }
 
-    telegram_channel = build_telegram_channel()
+    manager_chat_id = cast(int | None, state.get("manager_chat_id"))
+
+    if manager_chat_id is None:
+        new_flags.append(DataFlag(
+            source="send_node",
+            severity=Severity.WARNING,
+            message=f"manager {state['manager_id']} has no Telegram chat configured"
+        ))
+        await sse_service.emit_event(
+            state["pipeline_run_id"],
+            {
+                "event_type": "agent_completed",
+                "agent_name": "send",
+                "timestamp": datetime.now(UTC).isoformat()
+            }
+        )
+        return {
+            "flags": new_flags,
+            "data_freshness": {"send": datetime.now(UTC)}
+        }
+
+    telegram_channel = build_telegram_channel(chat_id=manager_chat_id)
 
     if telegram_channel is None:
         new_flags.append(DataFlag(

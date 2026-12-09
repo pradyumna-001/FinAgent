@@ -57,6 +57,7 @@ async def test_send_node_multi_ticker_success() -> None:
         "PETR4": {"send": 0.95},
         "VALE3": {"send": 0.85},
     }
+    state["manager_chat_id"] = 12345
 
     with patch("app.agents.send.build_telegram_channel") as mock_build:
         mock_channel = AsyncMock()
@@ -65,6 +66,7 @@ async def test_send_node_multi_ticker_success() -> None:
 
         result = await send_note_node(state)
 
+    mock_build.assert_called_once_with(chat_id=12345)
     assert result["decision_channel"] == "telegram"
     assert len(result["flags"]) == 0
     assert mock_channel.send_note.call_count == 2
@@ -74,3 +76,26 @@ async def test_send_node_multi_ticker_success() -> None:
     assert calls[0][0][0].ticker == "PETR4"
     assert calls[1][0][0].recommendation_id == 101
     assert calls[1][0][0].ticker == "VALE3"
+
+
+@pytest.mark.asyncio
+async def test_send_node_without_manager_chat_skips_delivery() -> None:
+    state = create_initial_state(
+        manager_id=1,
+        company_tickers=["PETR4"],
+        pipeline_run_id="run-1",
+        morning_note_id="1",
+    )
+    state["recommendations"] = {
+        "PETR4": {"action": "buy", "confidence": 0.9, "justification": "Strong"},
+    }
+    # No manager_chat_id in state
+
+    with patch("app.agents.send.build_telegram_channel") as mock_build:
+        result = await send_note_node(state)
+
+    assert len(result["flags"]) == 1
+    assert result["flags"][0].severity == Severity.WARNING
+    assert "no Telegram chat configured" in result["flags"][0].message
+    assert "decision_channel" not in result
+    mock_build.assert_not_called()

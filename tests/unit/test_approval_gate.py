@@ -45,13 +45,17 @@ async def test_approval_gate_node_invalid_decision() -> None:
         }
     }
 
-    with patch("app.agents.approval_gate.interrupt") as mock_interrupt:
+    with patch("app.agents.approval_gate.interrupt") as mock_interrupt, \
+         patch("app.agents.approval_gate.session_write_decision") as mock_write:
+
         mock_interrupt.return_value = "invalid_decision"
+        mock_write.return_value = None
         result = await approval_gate_node(state)
         payload = mock_interrupt.call_args[0][0]
 
         assert "recommendations" in payload
         assert "recommendation_ids" in payload
+        assert "manager_chat_id" in payload
         assert payload["recommendations"]["PETR4"]["action"] == "buy"
         assert payload["recommendation_ids"]["PETR4"] == 123
 
@@ -71,6 +75,7 @@ async def test_approval_gate_node_valid_decision() -> None:
         company_tickers=["PETR4"],
         pipeline_run_id="run-1",
         morning_note_id="1",
+        manager_chat_id=12345
     )
     state["recommendation_id"] = {"PETR4": 123}
     state["recommendations"] = {
@@ -82,7 +87,7 @@ async def test_approval_gate_node_valid_decision() -> None:
     }
 
     with patch("app.agents.approval_gate.interrupt") as mock_interrupt, \
-        patch("app.agents.approval_gate.session_write_decision") as mock_write:
+         patch("app.agents.approval_gate.session_write_decision") as mock_write:
 
         mock_interrupt.return_value = "approved"
         mock_write.return_value = None
@@ -92,11 +97,14 @@ async def test_approval_gate_node_valid_decision() -> None:
         payload = mock_interrupt.call_args[0][0]
         assert "recommendations" in payload
         assert "recommendation_ids" in payload
+        assert "manager_chat_id" in payload
         assert payload["recommendations"]["PETR4"]["action"] == "buy"
         assert payload["recommendation_ids"]["PETR4"] == 123
+        assert payload["manager_chat_id"] == 12345
 
         assert result["manager_decision"] == "approved"
         assert result["decision_channel"] == "telegram"
+        assert result["manager_chat_id"] == 12345
         assert "flags" in result
         assert len(result["flags"]) == 0
         assert "data_freshness" in result

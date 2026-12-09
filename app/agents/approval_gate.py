@@ -69,6 +69,9 @@ async def approval_gate_node(state: AgentState) -> dict:
             "data_freshness": {"approval_gate": datetime.now(UTC)}
         }
 
+    # Read manager_chat_id from state (set by API trigger via initial state)
+    manager_chat_id = state.get("manager_chat_id")
+
     # Include both singular (for backward compatibility with single-ticker tests)
     # and plural (for multi-ticker) recommendation IDs in interrupt payload
     current_ticker = state.get("current_ticker")
@@ -77,6 +80,7 @@ async def approval_gate_node(state: AgentState) -> dict:
         "recommendations": {t: rec for t, rec in recommendations_dict.items()},
         "recommendation_ids": {t: rec_ids.get(t) for t in recommendations_dict},
         "recommendation_id": rec_id_single,  # backward compat for single-ticker tests
+        "manager_chat_id": manager_chat_id,  # pass to send_node via state
     })
 
     if decision == "approved":
@@ -116,6 +120,7 @@ async def approval_gate_node(state: AgentState) -> dict:
     return {
         "manager_decision": manager_decision,
         "decision_channel": "telegram" if manager_decision else None,
+        "manager_chat_id": manager_chat_id,
         "data_freshness": {"approval_gate": datetime.now(UTC)},
         "flags": new_flags,
     }
