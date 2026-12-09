@@ -18,6 +18,7 @@ from app.agents.persist import persist_recommendation_node
 from app.agents.quant import quant_agent_node
 from app.agents.risk import risk_agent_node
 from app.agents.send import send_note_node
+from app.agents.send_full_note import send_full_note_node
 from app.graph.serialization import get_serializer
 from app.graph.state import AgentState, InvalidStateError, create_initial_state
 from app.services.sse import sse_service
@@ -213,6 +214,7 @@ builder.add_node("editor", validated_node(editor_agent_node, "editor"))
 # Persistence & delivery (unchanged)
 builder.add_node("persist", validated_node(persist_recommendation_node, "persist"))
 builder.add_node("send", validated_node(send_note_node, "send"))
+builder.add_node("send_full_note", validated_node(send_full_note_node, "send_full_note"))
 builder.add_node("approval_gate", validated_node(approval_gate_node, "approval_gate"))
 builder.add_node("finalize", validated_node(finalize_morning_note_node, "finalize"))
 
@@ -231,7 +233,8 @@ builder.add_edge("editor", "persist")
 builder.add_edge("persist", "send")
 builder.add_edge("send", "approval_gate")
 builder.add_edge("approval_gate", "finalize")
-builder.add_edge("finalize", END)
+builder.add_edge("finalize", "send_full_note")
+builder.add_edge("send_full_note", END)
 
 
 def compile_graph(checkpointer) -> CompiledStateGraph:
