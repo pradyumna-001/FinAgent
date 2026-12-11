@@ -131,3 +131,7 @@ async def telegram_polling_loop() -> DataFlag:
         severity=Severity.INFO,
         message="telegram poller stopped"
     )
+
+
+if __name__ == "__main__":
+    asyncio.run(telegram_polling_loop())
