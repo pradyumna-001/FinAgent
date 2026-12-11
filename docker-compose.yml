@@ -53,19 +53,46 @@ services:
       timeout: 5s
       retries: 5
 
-  # SERVICE 4: Tavily Open (Web Search API)
+  # SERVICE 4: SearXNG (Search Engine for tavily-open)
+  searxng:
+    image: ghcr.io/searxng/searxng:latest
+    container_name: finagent_searxng
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8080/
+      - SEARXNG_SECRET=finagent-searxng-secret-change-in-production
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # SERVICE 5: Tavily Open (Web Search API)
   tavily-open:
-    image: jianjungki/tavily-open:latest
+    image: tavily-open:latest
     container_name: finagent_tavily_open
     ports:
       - "8000:3000"
     environment:
       REDIS_URL: redis://redis:6379/0
+      SEARXNG_URL: http://searxng:8080
     depends_on:
       redis:
         condition: service_healthy
+      searxng:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/healthz"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/healthz')"]
       interval: 10s
       timeout: 5s
       retries: 5
