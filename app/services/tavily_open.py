@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import httpx
 
 from app.core.config import settings
-from app.services.tavily import TavilyArticle, TavilyResult
 from app.utils.flags import DataFlag, Severity
+
+if TYPE_CHECKING:
+    from app.services.tavily import TavilyArticle, TavilyResult
 
 
 class TavilyOpenService:
@@ -18,11 +22,13 @@ class TavilyOpenService:
         include_domains: list[str],
         max_results: int = 10,
     ) -> TavilyResult:
+        from app.services.tavily import TavilyArticle, TavilyResult
+
         payload = {
             "query": query,
             "max_results": max_results,
             "include_domains": include_domains,
-            "mode": "crawl",
+            "mode": "search",
             "search_depth": "basic",
             "include_answer": False,
             "include_raw_content": False,
