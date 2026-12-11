@@ -53,23 +53,24 @@ services:
       timeout: 5s
       retries: 5
 
-  # SERVICE 4: SearXNG (Search Engine for tavily-open)
+  # SERVICE 4: SearXNG (Search Engine for tavily-open) - Custom FinAgent Build
   searxng:
-    image: ghcr.io/searxng/searxng:latest
+    build:
+      context: ../searxng
+      dockerfile: Dockerfile.finagent
+    image: finagent-searxng:latest
     container_name: finagent_searxng
     ports:
       - "8080:8080"
-    volumes:
-      - ./searxng:/etc/searxng:rw
+    # Volume mount OVERRIDES baked settings - use for runtime config changes
+    # Remove or comment out if you want ONLY baked settings:
+    # volumes:
+    #   - ./searxng:/etc/searxng:rw
     environment:
       - SEARXNG_BASE_URL=http://localhost:8080/
       - SEARXNG_SECRET=finagent-searxng-secret-change-in-production
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - SETGID
-      - SETUID
+      # Proxy configuration via env (optional):
+      # - SEARXNG_PROXIES=http://user:pass@proxy1:8080,http://proxy2:8080
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
