@@ -53,18 +53,8 @@ def _split_message(text: str) -> list[str]:
 
 
 async def send_full_note_node(state: AgentState) -> dict:
-    """Send the complete morning note to the manager after approval."""
-    decision = state.get("manager_decision")
+    """Send the complete morning note to the manager before decisions."""
     pipeline_run_id = state.get("pipeline_run_id")
-    if decision != "approved":
-        logger.info(
-            "send_full_note: skipping (decision not approved)",
-            extra={
-                "pipeline_run_id": pipeline_run_id,
-                "manager_decision": decision,
-            },
-        )
-        return {"data_freshness": {"send_full_note": datetime.now(UTC)}}
 
     await sse_service.emit_event(
         pipeline_run_id,
@@ -123,7 +113,6 @@ async def send_full_note_node(state: AgentState) -> dict:
             await telegram_channel._bot.send_message(
                 chat_id=manager_chat_id,
                 text=message,
-                parse_mode="Markdown",
             )
     except Exception as exc:
         logger.exception(

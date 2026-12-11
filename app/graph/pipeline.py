@@ -227,14 +227,14 @@ builder.add_edge("company_wrapper", "quant_wrapper")
 builder.add_edge("quant_wrapper", "risk_wrapper")
 builder.add_edge("risk_wrapper", "consolidate")
 
-# risk -> consolidate -> editor -> persist -> send -> approval_gate -> finalize
+# risk -> consolidate -> editor -> persist -> send -> send_full_note -> approval_gate -> finalize
 builder.add_edge("consolidate", "editor")
 builder.add_edge("editor", "persist")
 builder.add_edge("persist", "send")
-builder.add_edge("send", "approval_gate")
+builder.add_edge("send", "send_full_note")
+builder.add_edge("send_full_note", "approval_gate")
 builder.add_edge("approval_gate", "finalize")
-builder.add_edge("finalize", "send_full_note")
-builder.add_edge("send_full_note", END)
+builder.add_edge("finalize", END)
 
 
 def compile_graph(checkpointer) -> CompiledStateGraph:

@@ -26,8 +26,7 @@ class TavilyOpenService:
 
         payload = {
             "query": query,
-            "max_results": max_results,
-            "include_domains": include_domains,
+            "limit": max_results,
             "mode": "search",
             "search_depth": "basic",
             "include_answer": False,
@@ -59,7 +58,7 @@ class TavilyOpenService:
             articles.append(
                 TavilyArticle(
                     title=raw.get("title"),
-                    content=raw.get("content"),
+                    content=raw.get("content") or raw.get("snippet"),
                     url=raw.get("url"),
                 )
             )
