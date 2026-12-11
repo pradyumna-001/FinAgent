@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str = Field(..., description="FastAPI secret key")
     NVIDIA_API_KEY: str = Field(..., description="NVIDIA API key")
     TAVILY_API_KEY: str = Field(..., description="Tavily API key")
+    TAVILY_OPEN_URL: str = Field(default="http://tavily-open:8000/tavily/search", description="Tavily-Open API URL")
+    TAVILY_OPEN_ENABLED: bool = Field(default=True, description="Enable tavily-open fallback")
     NVIDIA_BASE_URL: str = Field(default="https://integrate.api.nvidia.com/v1", description="NVIDIA base URL")
     NVIDIA_MODEL: str = Field(default="openai/gpt-oss-20b", description="Primary NVIDIA model")
     NVIDIA_FALLBACK_MODEL: str = Field(default="openai/gpt-oss-20b", description="Fallback model")
