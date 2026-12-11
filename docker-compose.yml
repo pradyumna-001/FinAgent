@@ -53,6 +53,23 @@ services:
       timeout: 5s
       retries: 5
 
+  # SERVICE 4: Tavily Open (Web Search API)
+  tavily-open:
+    image: jianjungki/tavily-open:latest
+    container_name: finagent_tavily_open
+    ports:
+      - "8000:3000"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   vector_data:
   graph_data:
