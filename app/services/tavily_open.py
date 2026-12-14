@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import httpx
@@ -9,6 +10,9 @@ from app.utils.flags import DataFlag, Severity
 
 if TYPE_CHECKING:
     from app.services.tavily import TavilyArticle, TavilyResult
+
+
+logger = logging.getLogger(__name__)
 
 
 class TavilyOpenService:
@@ -29,17 +33,68 @@ class TavilyOpenService:
             "limit": max_results,
             "mode": "search",
             "search_depth": "basic",
+            "include_domains": include_domains,
             "include_answer": False,
             "include_raw_content": False,
             "chunks_per_source": 0,
             "provider": "router",
         }
 
+        #check if include_domains was provided, if not return a warning
+        if not include_domains:
+            logger.warning(
+                "Tavily Open search called with empty include_domains for query %s",
+                query
+            )
+            return TavilyResult(
+                articles=[],
+                error=DataFlag(
+                    source="tavily_open",
+                    severity=Severity.WARNING,
+                    message=f"Tavily Open search called with empty include_domains for query {query!r}",
+                ),
+            )
+
+        if any(not isinstance(domain, str) for domain in include_domains):
+            logger.warning(
+                "Tavily Open search called with invalid include_domains for query %s",
+                query,
+            )
+            return TavilyResult(
+                articles=[],
+                error=DataFlag(
+                    source="tavily_open",
+                    severity=Severity.WARNING,
+                    message=(
+                        "Invalid Tavily Open include_domains format: "
+                        "all domains must be strings"
+                    ),
+                ),
+            )
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 resp = await client.post(self.base_url, json=payload)
                 resp.raise_for_status()
                 data = resp.json()
+                if not data.get("results"):
+                    include_domains_str = ", ".join(include_domains)
+                    logger.warning(
+                        "Tavily Open returned no results for query %s and include_domains %s",
+                        query,
+                        include_domains_str,
+                    )
+                    return TavilyResult(
+                        articles=[],
+                        error=DataFlag(
+                            source="tavily_open",
+                            severity=Severity.WARNING,
+                            message=(
+                                f"Tavily Open returned no results for query {query!r} "
+                                f"and include_domains {include_domains_str}"
+                            ),
+                        ),
+                    )
         except Exception as exc:
             return TavilyResult(
                 articles=[],
