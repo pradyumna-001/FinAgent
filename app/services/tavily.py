@@ -110,7 +110,7 @@ class TavilyService:
             try:
                 fallback = await TavilyOpenService().search(
                     query=query,
-                    include_domains=include_domains,
+                    engines=["exa", "inv", "mt", "sd", "bj", "cnn"],
                     max_results=max_results,
                 )
             except Exception as exc:

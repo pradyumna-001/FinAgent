@@ -40,27 +40,15 @@ class TavilyOpenService:
     async def search(
         self,
         query: str,
-        include_domains: list[str],
+        engines: list[str],
         max_results: int = 10,
     ) -> TavilyResult:
         from app.services.tavily import TavilyArticle, TavilyResult
 
-        payload = {
-            "query": query,
-            "limit": max_results,
-            "mode": "search",
-            "search_depth": "basic",
-            "include_domains": include_domains,
-            "include_answer": False,
-            "include_raw_content": False,
-            "chunks_per_source": 0,
-            "provider": "router",
-        }
-
-        #check if include_domains was provided, if not return a warning
-        if not include_domains:
+        # check if engines was provided, if not return a warning
+        if not engines:
             logger.warning(
-                "Tavily Open search called with empty include_domains for query %s",
+                "Tavily Open search called with empty engines for query %s",
                 query
             )
             return TavilyResult(
@@ -68,13 +56,13 @@ class TavilyOpenService:
                 error=DataFlag(
                     source="tavily_open",
                     severity=Severity.WARNING,
-                    message=f"Tavily Open search called with empty include_domains for query {query!r}",
+                    message=f"Tavily Open search called with empty engines for query {query!r}",
                 ),
             )
 
-        if any(not isinstance(domain, str) for domain in include_domains):
+        if any(not isinstance(engine, str) for engine in engines):
             logger.warning(
-                "Tavily Open search called with invalid include_domains for query %s",
+                "Tavily Open search called with invalid engines for query %s",
                 query,
             )
             return TavilyResult(
@@ -83,11 +71,23 @@ class TavilyOpenService:
                     source="tavily_open",
                     severity=Severity.WARNING,
                     message=(
-                        "Invalid Tavily Open include_domains format: "
-                        "all domains must be strings"
+                        "Invalid Tavily Open engines format: "
+                        "all engines must be strings"
                     ),
                 ),
             )
+
+        payload = {
+            "query": query,
+            "limit": max_results,
+            "mode": "search",
+            "search_depth": "basic",
+            "engines": ",".join(engines),
+            "include_answer": False,
+            "include_raw_content": False,
+            "chunks_per_source": 0,
+            "provider": "router",
+        }
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -95,11 +95,11 @@ class TavilyOpenService:
                 resp.raise_for_status()
                 data = resp.json()
                 if not data.get("results"):
-                    include_domains_str = ", ".join(include_domains)
+                    engines_str = ", ".join(engines)
                     logger.warning(
-                        "Tavily Open returned no results for query %s and include_domains %s",
+                        "Tavily Open returned no results for query %s and engines %s",
                         query,
-                        include_domains_str,
+                        engines_str,
                     )
                     return TavilyResult(
                         articles=[],
@@ -108,7 +108,7 @@ class TavilyOpenService:
                             severity=Severity.WARNING,
                             message=(
                                 f"Tavily Open returned no results for query {query!r} "
-                                f"and include_domains {include_domains_str}"
+                                f"and engines {engines_str}"
                             ),
                         ),
                     )
