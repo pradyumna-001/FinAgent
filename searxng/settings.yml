@@ -120,6 +120,7 @@ engines:
 
   - name: Exame
     engine: xpath
+    weight: 2
     base_url: "https://exame.com"
     search_url: "https://exame.com/busca/{query}/"
     results_xpath: "//div[@data-cy='card-container']"
@@ -131,6 +132,7 @@ engines:
 
   - name: InvestNews
     engine: xpath
+    weight: 2
     base_url: "https://investnews.com.br"
     search_url: "https://investnews.com.br/?s={query}"
     results_xpath: "//a[contains(concat(' ', normalize-space(@class), ' '), ' tag-post ')]"
@@ -142,6 +144,7 @@ engines:
 
   - name: Money Times
     engine: xpath
+    weight: 2
     base_url: "https://www.moneytimes.com.br"
     search_url: "https://www.moneytimes.com.br/?buscar={query}"
     results_xpath: "//div[contains(@class, 'news-list')]/div[contains(@class, 'news-item')]"
@@ -152,6 +155,7 @@ engines:
 
   - name: Seu Dinheiro
     engine: xpath
+    weight: 2
     base_url: "https://www.seudinheiro.com"
     search_url: "https://www.seudinheiro.com/?buscar={query}"
     results_xpath: "//div[contains(@class, 'npsd_feed-ultimas-list')]/div[contains(@class, 'npsd_feed-ultimas-item')]"
@@ -162,6 +166,7 @@ engines:
 
   - name: Brazil Journal
     engine: xpath
+    weight: 2
     base_url: "https://braziljournal.com"
     search_url: "https://braziljournal.com/?s={query}"
     results_xpath: "//article"
@@ -172,6 +177,7 @@ engines:
 
   - name: CNN Brasil
     engine: xpath
+    weight: 2
     base_url: "https://www.cnnbrasil.com.br"
     search_url: "https://www.cnnbrasil.com.br/?search={query}&orderby=date&order=desc"
     results_xpath: "//ul/li[.//h2[starts-with(@id, 'titulo-noticia-')]]"
