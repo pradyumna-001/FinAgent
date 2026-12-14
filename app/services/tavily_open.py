@@ -1,3 +1,20 @@
+"""Tavily Open fallback search and degraded-data behavior.
+
+When Tavily returns a plan-limit response such as HTTP 432, TavilyService falls
+back to this service, which asks the configured local SearXNG instance for
+results. If SearXNG returns no results or all fallback sources fail, this
+service returns an empty article list with a WARNING DataFlag instead of raising
+an exception or fabricating data. TavilyService similarly preserves the original
+Tavily error as a WARNING when both paths fail.
+
+WARNING DataFlags indicate degraded but usable pipeline state; consumers should
+continue processing and surface the data-quality gap to operators or users.
+FATAL DataFlags indicate blocking data problems and should halt or fail-visible
+processing. Consumers of TavilyOpenService results must check DataFlag.severity
+before using articles, and should treat an empty article list with a WARNING as
+missing source data rather than as successful retrieval.
+"""
+
 from __future__ import annotations
 
 import logging
