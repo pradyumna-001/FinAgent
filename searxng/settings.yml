@@ -140,5 +140,45 @@ engines:
     categories: [news, general]
     shortcut: inv
 
+  - name: Money Times
+    engine: xpath
+    base_url: "https://www.moneytimes.com.br"
+    search_url: "https://www.moneytimes.com.br/?buscar={query}"
+    results_xpath: "//div[contains(@class, 'news-list')]/div[contains(@class, 'news-item')]"
+    title_xpath: ".//h2[contains(@class, 'news-item__title')]/a"
+    url_xpath: ".//h2[contains(@class, 'news-item__title')]/a/@href"
+    categories: [news, general]
+    shortcut: mt
+
+  - name: Seu Dinheiro
+    engine: xpath
+    base_url: "https://www.seudinheiro.com"
+    search_url: "https://www.seudinheiro.com/?buscar={query}"
+    results_xpath: "//div[contains(@class, 'npsd_feed-ultimas-list')]/div[contains(@class, 'npsd_feed-ultimas-item')]"
+    title_xpath: ".//h2[contains(@class, 'npsd_feed-ultimas-item-content-title')]"
+    url_xpath: ".//div[contains(@class, 'npsd_feed-ultimas-item-content')]/a/@href"
+    categories: [news, general]
+    shortcut: sd
+
+  - name: Brazil Journal
+    engine: xpath
+    base_url: "https://braziljournal.com"
+    search_url: "https://braziljournal.com/?s={query}"
+    results_xpath: "//article"
+    title_xpath: ".//h3/a"
+    url_xpath: ".//h3/a/@href"
+    categories: [news, general]
+    shortcut: bj
+
+  - name: CNN Brasil
+    engine: xpath
+    base_url: "https://www.cnnbrasil.com.br"
+    search_url: "https://www.cnnbrasil.com.br/?search={query}&orderby=date&order=desc"
+    results_xpath: "//ul/li[.//h2[starts-with(@id, 'titulo-noticia-')]]"
+    title_xpath: ".//h2[starts-with(@id, 'titulo-noticia-')]/a"
+    url_xpath: ".//h2[starts-with(@id, 'titulo-noticia-')]/a/@href"
+    categories: [news, general]
+    shortcut: cnn
+
 checker:
   off_when_debug: true
