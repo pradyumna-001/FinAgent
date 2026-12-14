@@ -118,5 +118,27 @@ engines:
     engine: semantic_scholar
     shortcut: se
 
+  - name: Exame
+    engine: xpath
+    base_url: "https://exame.com"
+    search_url: "https://exame.com/busca/{query}/"
+    results_xpath: "//div[@data-cy='card-container']"
+    title_xpath: ".//h3"
+    url_xpath: ".//div[contains(@class, 'w-full')]/a/@href"
+    content_xpath: ".//div[contains(@class, 'w-full')]/p[1]"
+    categories: [news, general]
+    shortcut: exa
+
+  - name: InvestNews
+    engine: xpath
+    base_url: "https://investnews.com.br"
+    search_url: "https://investnews.com.br/?s={query}"
+    results_xpath: "//a[contains(concat(' ', normalize-space(@class), ' '), ' tag-post ')]"
+    title_xpath: ".//h2"
+    url_xpath: "./@href"
+    content_xpath: ".//p[1]"
+    categories: [news, general]
+    shortcut: inv
+
 checker:
   off_when_debug: true
