@@ -129,6 +129,8 @@ engines:
     content_xpath: ".//div[contains(@class, 'w-full')]/p[1]"
     categories: [news, general]
     shortcut: exa
+    headers:
+      User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
   - name: InvestNews
     engine: xpath
@@ -141,6 +143,8 @@ engines:
     content_xpath: ".//p[1]"
     categories: [news, general]
     shortcut: inv
+    headers:
+      User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
   - name: Money Times
     engine: xpath
@@ -152,6 +156,8 @@ engines:
     url_xpath: ".//h2[contains(@class, 'news-item__title')]/a/@href"
     categories: [news, general]
     shortcut: mt
+    headers:
+      User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
   - name: Seu Dinheiro
     engine: xpath
@@ -163,6 +169,8 @@ engines:
     url_xpath: ".//div[contains(@class, 'npsd_feed-ultimas-item-content')]/a/@href"
     categories: [news, general]
     shortcut: sd
+    headers:
+      User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
   - name: Brazil Journal
     engine: xpath
@@ -174,6 +182,8 @@ engines:
     url_xpath: ".//h3/a/@href"
     categories: [news, general]
     shortcut: bj
+    headers:
+      User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
   - name: CNN Brasil
     engine: xpath
@@ -185,6 +195,8 @@ engines:
     url_xpath: ".//h2[starts-with(@id, 'titulo-noticia-')]/a/@href"
     categories: [news, general]
     shortcut: cnn
+    headers:
+      User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 checker:
   off_when_debug: true
