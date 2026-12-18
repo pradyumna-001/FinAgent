@@ -5,8 +5,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.macro import macro_agent_node
-from app.graph.state import DataFlag, create_initial_state
+from app.graph.state import create_initial_state
 from app.services.tavily import TavilyArticle, TavilyResult
+from app.utils.flags import DataFlag
 
 
 def make_state():

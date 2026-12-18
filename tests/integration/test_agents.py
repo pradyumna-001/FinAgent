@@ -5,10 +5,10 @@ import pytest
 from app.agents.company import company_agent_node
 from app.agents.macro import macro_agent_node
 from app.agents.quant import quant_agent_node
-from app.graph.state import DataFlag, create_initial_state
+from app.graph.state import create_initial_state
 from app.services.tavily import TavilyResult
 from app.services.yfinance import YfinanceResult
-from app.utils.flags import Severity
+from app.utils.flags import DataFlag, Severity
 
 
 def make_state():

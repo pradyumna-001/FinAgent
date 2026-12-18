@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.company import company_agent_node
-from app.graph.state import DataFlag, create_initial_state
+from app.graph.state import create_initial_state
 from app.services.tavily import TavilyResult
-from app.utils.flags import Severity
+from app.utils.flags import DataFlag, Severity
 
 
 def make_state():
