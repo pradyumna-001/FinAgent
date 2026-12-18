@@ -7,6 +7,7 @@ import pytest
 from app.agents.macro import macro_agent_node
 from app.graph.state import create_initial_state
 from app.services.tavily import TavilyArticle, TavilyResult
+from app.utils.flags import DataFlag
 
 
 def make_state():
@@ -48,7 +49,7 @@ async def test_macro_agent_happy_path():
 
 @pytest.mark.asyncio
 async def test_macro_agent_tavily_failure():
-from app.utils.flags import DataFlag, Severity
+    from app.utils.flags import Severity
     error = DataFlag(source="tavily", severity=Severity.WARNING, message="Tavily request error: network down")
     result = _tavily_result(error=error)
 
