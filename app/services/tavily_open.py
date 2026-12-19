@@ -1,5 +1,23 @@
+"""Tavily Open fallback search and degraded-data behavior.
+
+When Tavily returns a plan-limit response such as HTTP 432, TavilyService falls
+back to this service, which asks the configured local SearXNG instance for
+results. If SearXNG returns no results or all fallback sources fail, this
+service returns an empty article list with a WARNING DataFlag instead of raising
+an exception or fabricating data. TavilyService similarly preserves the original
+Tavily error as a WARNING when both paths fail.
+
+WARNING DataFlags indicate degraded but usable pipeline state; consumers should
+continue processing and surface the data-quality gap to operators or users.
+FATAL DataFlags indicate blocking data problems and should halt or fail-visible
+processing. Consumers of TavilyOpenService results must check DataFlag.severity
+before using articles, and should treat an empty article list with a WARNING as
+missing source data rather than as successful retrieval.
+"""
+
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import httpx
@@ -11,6 +29,9 @@ if TYPE_CHECKING:
     from app.services.tavily import TavilyArticle, TavilyResult
 
 
+logger = logging.getLogger(__name__)
+
+
 class TavilyOpenService:
     def __init__(self, base_url: str | None = None, timeout: float = 10.0) -> None:
         self.base_url = base_url if base_url is not None else settings.TAVILY_OPEN_URL
@@ -19,16 +40,49 @@ class TavilyOpenService:
     async def search(
         self,
         query: str,
-        include_domains: list[str],
+        engines: list[str],
         max_results: int = 10,
     ) -> TavilyResult:
         from app.services.tavily import TavilyArticle, TavilyResult
+
+        # check if engines was provided, if not return a warning
+        if not engines:
+            logger.warning(
+                "Tavily Open search called with empty engines for query %s",
+                query
+            )
+            return TavilyResult(
+                articles=[],
+                error=DataFlag(
+                    source="tavily_open",
+                    severity=Severity.WARNING,
+                    message=f"Tavily Open search called with empty engines for query {query!r}",
+                ),
+            )
+
+        if any(not isinstance(engine, str) for engine in engines):
+            logger.warning(
+                "Tavily Open search called with invalid engines for query %s",
+                query,
+            )
+            return TavilyResult(
+                articles=[],
+                error=DataFlag(
+                    source="tavily_open",
+                    severity=Severity.WARNING,
+                    message=(
+                        "Invalid Tavily Open engines format: "
+                        "all engines must be strings"
+                    ),
+                ),
+            )
 
         payload = {
             "query": query,
             "limit": max_results,
             "mode": "search",
             "search_depth": "basic",
+            "engines": ",".join(engines),
             "include_answer": False,
             "include_raw_content": False,
             "chunks_per_source": 0,
@@ -40,6 +94,24 @@ class TavilyOpenService:
                 resp = await client.post(self.base_url, json=payload)
                 resp.raise_for_status()
                 data = resp.json()
+                if not data.get("results"):
+                    engines_str = ", ".join(engines)
+                    logger.warning(
+                        "Tavily Open returned no results for query %s and engines %s",
+                        query,
+                        engines_str,
+                    )
+                    return TavilyResult(
+                        articles=[],
+                        error=DataFlag(
+                            source="tavily_open",
+                            severity=Severity.WARNING,
+                            message=(
+                                f"Tavily Open returned no results for query {query!r} "
+                                f"and engines {engines_str}"
+                            ),
+                        ),
+                    )
         except Exception as exc:
             return TavilyResult(
                 articles=[],

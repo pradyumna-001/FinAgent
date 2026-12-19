@@ -8,6 +8,7 @@ from app.services.tavily import (
     TavilyConfigError,
     TavilyService,
 )
+from app.services.tavily_open import TavilyOpenService
 from app.utils.flags import Severity
 
 
@@ -109,3 +110,31 @@ def test_init_valid_key_does_not_read_settings():
 def test_init_explicit_timeout_overrides_default():
     s = TavilyService(api_key="explicit", timeout=30.0)
     assert s.timeout == 30.0
+
+
+@pytest.mark.asyncio
+async def test_tavily_open_rejects_non_string_engines_without_request():
+    s = TavilyOpenService()
+    with patch("app.services.tavily_open.httpx.AsyncClient") as client:
+        r = await s.search("q", [123, None])  # type: ignore[list-item]
+    assert r.articles == []
+    assert r.error is not None
+    assert r.error.source == "tavily_open"
+    assert r.error.severity == Severity.WARNING
+    assert "invalid" in r.error.message.lower()
+    assert "engines" in r.error.message.lower()
+    client.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_tavily_open_no_results_includes_engines():
+    s = TavilyOpenService()
+    with patch(
+        "app.services.tavily_open.httpx.AsyncClient",
+        return_value=_mock_client({"results": []}),
+    ):
+        r = await s.search("q", ["bcb.gov.br", "gov.br"])
+    assert r.articles == []
+    assert r.error is not None
+    assert r.error.severity == Severity.WARNING
+    assert "bcb.gov.br, gov.br" in r.error.message
