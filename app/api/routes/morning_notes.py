@@ -30,8 +30,12 @@ async def list_morning_notes(
         )
         result = await session.execute(
             text(
-                "SELECT id, generated_at, note_text, status FROM morning_notes "
-                "WHERE manager_id = :mid ORDER BY generated_at DESC LIMIT 50"
+                "SELECT mn.id, mn.generated_at, mn.note_text, mn.status, "
+                "c.ticker AS ticker, c.name AS company_name "
+                "FROM morning_notes mn "
+                "LEFT JOIN companies c ON c.id = mn.company_id "
+                "WHERE mn.manager_id = :mid "
+                "ORDER BY mn.generated_at DESC LIMIT 50"
             ), {"mid": manager_id},
         )
 

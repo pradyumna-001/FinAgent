@@ -26,7 +26,11 @@ async def test_list_morning_notes_with_header_returns_list(bound_engine: None, f
         resp = await client.get("/morning-notes", headers={"Authorization": f"Bearer {_make_token(2)}"})
     print(resp.json())
     assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
+    notes = resp.json()
+    assert isinstance(notes, list)
+    assert notes, "seed data should include at least one note"
+    assert isinstance(notes[0]["ticker"], str)
+    assert isinstance(notes[0]["company_name"], str)
 
 
 @pytest.mark.asyncio
