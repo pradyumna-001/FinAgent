@@ -111,6 +111,8 @@ def run_tavily(client: httpx.Client) -> dict:
             },
             timeout=30,
         )
+        if resp.status_code == 432:
+            return {"error": "Tavily 432 Plan Limit Exceeded — cota do plano esgotada"}
         resp.raise_for_status()
         data = resp.json()
         results = [
@@ -142,6 +144,8 @@ def run_tinysearch(client: httpx.Client) -> dict:
             },
             timeout=30,
         )
+        if resp.status_code in (401, 403, 429):
+            return {"error": f"TinySearch HTTP {resp.status_code} — verifique a chave/limite"}
         resp.raise_for_status()
         data = resp.json()
         raw = data.get("results") or data.get("data") or []
