@@ -115,10 +115,9 @@ async def _dispatch_portfolio_pipelines() -> None:
 
         for portfolio_id in portfolio_ids:
             pipeline_run_id = str(uuid4())
-            morning_note_id = str(uuid4())
             celery_app.send_task(
                 "app.workers.pipeline.run_daily_pipeline_for_portfolio",
-                args=[manager_id, portfolio_id, pipeline_run_id, morning_note_id]
+                args=[manager_id, portfolio_id, pipeline_run_id, None]
             )
 
 
@@ -158,7 +157,7 @@ def run_daily_pipeline_for_portfolio(
     manager_id: int,
     portfolio_id: int,
     pipeline_run_id: str,
-    _api_morning_note_id: str,
+    morning_note_id: int | None = None,
     manager_chat_id: int | None = None
 ) -> None:
 
@@ -166,6 +165,7 @@ def run_daily_pipeline_for_portfolio(
         raise WorkerNotInitializedError("The worker is not initialized because graph or loop is None")
 
     async def _run():
+        nonlocal morning_note_id
         tickers = await get_portfolio_tickers(portfolio_id, manager_id)
         if not tickers:
             logger.warning("portfolio_has_no_tickers", manager_id=manager_id, portfolio_id=portfolio_id)
@@ -174,34 +174,50 @@ def run_daily_pipeline_for_portfolio(
         async with SessionLocal() as session:
             await session.execute(text(f"SET LOCAL app.manager_id = {manager_id}"))
 
-            existing = await session.execute(
-                select(MorningNote.id).where(
-                    MorningNote.manager_id == manager_id,
-                    MorningNote.portfolio_id == portfolio_id,
-                    func.date(MorningNote.generated_at) == date.today(),
-                    MorningNote.status.in_([MorningNoteStatus.GENERATING, MorningNoteStatus.COMPLETED])
+            if morning_note_id is not None:
+                # API trigger already created the note row (#204): reuse it.
+                existing_note = await session.get(MorningNote, morning_note_id)
+                if existing_note is None:
+                    logger.warning(
+                        "morning_note_missing_skip",
+                        manager_id=manager_id,
+                        portfolio_id=portfolio_id,
+                        morning_note_id=morning_note_id,
+                    )
+                    return
+                if existing_note.status == MorningNoteStatus.COMPLETED:
+                    logger.info("morning_note_exists_skip", manager_id=manager_id, portfolio_id=portfolio_id)
+                    return
+            else:
+                existing = await session.execute(
+                    select(MorningNote.id).where(
+                        MorningNote.manager_id == manager_id,
+                        MorningNote.portfolio_id == portfolio_id,
+                        func.date(MorningNote.generated_at) == date.today(),
+                        MorningNote.status.in_([MorningNoteStatus.GENERATING, MorningNoteStatus.COMPLETED])
+                    )
                 )
-            )
 
-            if existing.scalar():
-                logger.info("morning_note_exists_skip", manager_id=manager_id, portfolio_id=portfolio_id)
-                return
+                if existing.scalar():
+                    logger.info("morning_note_exists_skip", manager_id=manager_id, portfolio_id=portfolio_id)
+                    return
 
-            morning_note = MorningNote(
-                manager_id=manager_id,
-                portfolio_id=portfolio_id,
-                pipeline_run_id=pipeline_run_id,
-                status=MorningNoteStatus.GENERATING,
-                note_text="",
-                recommendations={},
-                confidence_scores={},
-                data_freshness={},
-                flags=[],
-            )
+                morning_note = MorningNote(
+                    manager_id=manager_id,
+                    portfolio_id=portfolio_id,
+                    company_id=None,
+                    pipeline_run_id=pipeline_run_id,
+                    status=MorningNoteStatus.GENERATING,
+                    note_text="",
+                    recommendations={},
+                    confidence_scores={},
+                    data_freshness={},
+                    flags=[],
+                )
 
-            session.add(morning_note)
-            await session.flush()
-            morning_note_id = morning_note.id
+                session.add(morning_note)
+                await session.flush()
+                morning_note_id = morning_note.id
 
         initial = create_initial_state(
             manager_id=manager_id,

@@ -121,8 +121,8 @@ async def read_morning_note(
             } if note.recommendation else None,
 
             "manager_name": note.manager.name,
-            "company_ticker": note.company.ticker,
-            "company_name": note.company.name
+            "company_ticker": note.company.ticker if note.company else None,
+            "company_name": note.company.name if note.company else None
         }
 
     return response
