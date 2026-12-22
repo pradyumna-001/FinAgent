@@ -219,8 +219,12 @@ async def test_poll_stores_and_dedupe(tmp_path):
     ):
         r2 = await s.poll()
     assert len(r1.articles) == 3
-    # Second poll dedupes by URL -> no new articles
+    # Second poll dedupes by URL -> same articles returned
     assert len(r2.articles) == 3
+    # AND no duplicate rows in SQLite
+    with s._connect() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM feed_items").fetchone()[0]
+    assert count == 3, f"expected 3 rows, got {count}"
 
 
 @pytest.mark.asyncio
@@ -241,12 +245,33 @@ async def test_search_matches_ticker_locally(tmp_path):
 @pytest.mark.asyncio
 async def test_search_matches_company_keyword(tmp_path):
     s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+    # Content has company name "vale" but NO "VALE3" ticker -> match must come
+    # from the company keyword, not the ticker substring.
     s._upsert_items([
-        {"url": "https://exame.com/a", "title": "Vale expande", "content": "mineracao VALE3", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/a", "title": "Vale expande producao", "content": "mineracao de ferro cresce", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/b", "title": "Outra noticia", "content": "sem relacao", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
     ])
-    # Query by company name keyword should match
     result = await s.search("vale")
+    assert result.error is None
     assert len(result.articles) == 1
+    assert result.articles[0].title == "Vale expande producao"
+
+
+@pytest.mark.asyncio
+async def test_search_matches_itub4_accented_company_name(tmp_path):
+    """ITUB4 keyword 'Itaú' (NFC) matches NFC web content without the ticker.
+
+    Regression test for the Unicode NFD/NFC normalization bug: keywords are
+    stored NFC, haystack is normalized NFC before comparison.
+    """
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+    s._upsert_items([
+        {"url": "https://exame.com/a", "title": "Ita\u00fa divulga resultado", "content": "banco Ita\u00fa lucro recorde", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+    ])
+    result = await s.search("itau")
+    assert result.error is None
+    assert len(result.articles) == 1
+    assert result.articles[0].title == "Ita\u00fa divulga resultado"
 
 
 @pytest.mark.asyncio

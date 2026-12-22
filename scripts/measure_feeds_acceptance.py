@@ -11,8 +11,11 @@ import asyncio
 import sys
 import tempfile
 from datetime import date, timedelta
+from pathlib import Path
 
-sys.path.insert(0, r"C:\Users\mayco\OneDrive\Documents\finAgent")
+# Make the project root importable regardless of machine, by deriving it from
+# this script's location (scripts/ -> project root is its parent).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.services.feeds import FeedsService  # noqa: E402
 

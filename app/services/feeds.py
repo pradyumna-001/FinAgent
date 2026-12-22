@@ -6,6 +6,7 @@ import logging
 import re
 import sqlite3
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -81,10 +82,19 @@ DEFAULT_SITE_FEEDS: dict[str, list[str]] = {
 }
 
 # Company-name keywords matched (case-insensitive) against feed title/content.
+# Stored in NFC (precomposed) form to match real Portuguese web content;
+# haystack is also normalized to NFC before comparison in _matches_query.
+# Escape sequences used so accents survive regardless of file encoding.
 DEFAULT_COMPANY_KEYWORDS: dict[str, list[str]] = {
-    "PETR4": ["petrobras"],
-    "VALE3": ["vale"],
-    "ITUB4": ["itau", "itaú", "itaúb", "ituão", "itaúunibanco"],
+    "PETR4": [unicodedata.normalize("NFC", "petrobras")],
+    "VALE3": [unicodedata.normalize("NFC", "vale")],
+    "ITUB4": [
+        unicodedata.normalize("NFC", "itau"),
+        unicodedata.normalize("NFC", "ita\u00fa"),
+        unicodedata.normalize("NFC", "ita\u00fab"),
+        unicodedata.normalize("NFC", "itu\u00e3o"),
+        unicodedata.normalize("NFC", "ita\u00fanibanco"),
+    ],
 }
 
 _HEADERS = {"User-Agent": "FinAgent/1.0 (+feeds fallback)"}
@@ -294,6 +304,10 @@ class FeedsService:
             for item in items:
                 if not item.get("url"):
                     continue
+                # Normalize date to ISO format so SQL date comparison works
+                raw_date = item.get("date")
+                parsed_date = _parse_date(raw_date) if raw_date else None
+                date_iso = parsed_date.isoformat() if parsed_date else None
                 conn.execute(
                     """
                     INSERT INTO feed_items (url, title, content, date, publisher, site, fetched_at)
@@ -310,7 +324,7 @@ class FeedsService:
                         "url": item["url"],
                         "title": item.get("title"),
                         "content": item.get("content"),
-                        "date": item.get("date"),
+                        "date": date_iso,
                         "publisher": item.get("publisher"),
                         "site": item.get("site"),
                         "fetched_at": now,
@@ -324,27 +338,40 @@ class FeedsService:
         after_date: str | None = None,
         limit: int = 200,
     ) -> list[dict]:
-        """Load stored feed items, newest first, optionally filtered by date."""
-        after = _parse_date(after_date) if after_date else None
+        """Load stored feed items, newest first, optionally filtered by date.
+
+        Dates are stored in ISO format (normalized on upsert), so the
+        ``after_date`` filter is pushed into SQL rather than applied in Python
+        over a fixed window. Items older than the 200-row window are still
+        reachable when ``after_date`` selects them.
+        """
+        after_iso = None
+        if after_date:
+            parsed = _parse_date(after_date)
+            after_iso = parsed.isoformat() if parsed else None
         with self._connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT url, title, content, date, publisher, site, fetched_at
-                FROM feed_items
-                ORDER BY fetched_at DESC
-                LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
-        items = [dict(r) for r in rows]
-        if after:
-            filtered: list[dict] = []
-            for i in items:
-                parsed = _parse_date(i.get("date"))
-                if parsed is not None and parsed >= after:
-                    filtered.append(i)
-            items = filtered
-        return items
+            if after_iso:
+                rows = conn.execute(
+                    """
+                    SELECT url, title, content, date, publisher, site, fetched_at
+                    FROM feed_items
+                    WHERE date >= ?
+                    ORDER BY fetched_at DESC
+                    LIMIT ?
+                    """,
+                    (after_iso, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT url, title, content, date, publisher, site, fetched_at
+                    FROM feed_items
+                    ORDER BY fetched_at DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+        return [dict(r) for r in rows]
 
     # ---------------------------------------------------------------- fetch
 
@@ -449,6 +476,9 @@ class FeedsService:
                 str(item.get("content") or ""),
             ]
         ).lower()
+        # Normalize to NFC so NFD-decomposed keywords (e.g. "itau\u0301") match
+        # NFC web content (e.g. "it\u00e1u") and vice versa.
+        haystack = unicodedata.normalize("NFC", haystack)
         q = query.strip()
         if not q:
             return False
@@ -519,6 +549,10 @@ class FeedsService:
         DataFlags with source="feeds"; the service continues with the remaining
         sites and never raises for transport/API errors.
         """
+        if not settings.FEEDS_ENABLED:
+            logger.info("feeds poll disabled via FEEDS_ENABLED=false")
+            return FeedsResult(articles=[], error=None)
+
         all_items: list[dict] = []
         all_errors: list[DataFlag] = []
         for site in self.sites:
@@ -574,6 +608,10 @@ class FeedsService:
         ``FeedsResult(articles=[], error=DataFlag(source="feeds", ...))``.
         The decision to fall back to feeds stays with the caller.
         """
+        if not settings.FEEDS_ENABLED:
+            logger.info("feeds search disabled via FEEDS_ENABLED=false")
+            return FeedsResult(articles=[], error=None)
+
         try:
             rows = await asyncio.to_thread(self._load_items, after_date=after_date)
         except Exception as exc:
@@ -594,14 +632,38 @@ class FeedsService:
             len(matched),
         )
 
+        # Fetch full text concurrently for matched hits (skipped for blocked
+        # sites), bounded by a collective deadline so a large match set cannot
+        # block search indefinitely.
+        fetch_tasks: list[tuple[dict, asyncio.Task]] = []
+        for item in matched:
+            site = item.get("site")
+            if item.get("url") and site not in self.cloudflare_blocked:
+                task = asyncio.create_task(self._fetch_full_text(item["url"]))
+                fetch_tasks.append((item, task))
+
+        try:
+            async with asyncio.timeout(30):
+                results = await asyncio.gather(
+                    *(t for _, t in fetch_tasks), return_exceptions=True
+                )
+        except asyncio.TimeoutError:
+            logger.warning(
+                "feeds search full-text collective timeout query=%s matched=%d",
+                query,
+                len(fetch_tasks),
+            )
+            results = [None] * len(fetch_tasks)
+
         articles: list[FeedsArticle] = []
+        task_idx = 0
         for item in matched:
             site = item.get("site")
             content = item.get("content")
-            # Fetch full text only for matched hits, skip blocked sites
-            if item.get("url") and site not in self.cloudflare_blocked:
-                full_text = await self._fetch_full_text(item["url"])
-                if full_text:
+            if item.get("url") and site not in self.cloudflare_blocked and task_idx < len(results):
+                full_text = results[task_idx]
+                task_idx += 1
+                if isinstance(full_text, str) and full_text:
                     content = full_text
             articles.append(
                 FeedsArticle(
