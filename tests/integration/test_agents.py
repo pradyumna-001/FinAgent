@@ -8,7 +8,7 @@ from app.agents.quant import quant_agent_node
 from app.graph.state import DataFlag, create_initial_state
 from app.services.tinysearch import TinySearchResult
 from app.services.yfinance import YfinanceResult
-from app.utils.flags import DataFlag, Severity
+from app.utils.flags import Severity
 
 
 def make_state():
