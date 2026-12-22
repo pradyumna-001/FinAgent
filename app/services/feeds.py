@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import os
 import re
 import sqlite3
 import time
@@ -54,37 +55,44 @@ class FeedsResult:
     error: DataFlag | None
 
 
-# Candidate feed URLs per site, tried in order (RSS first, then wp-json).
+# Candidate feed URLs per site, tried in order (RSS first, then wp-json,
+# then news sitemap as thin-feed fallback).
 # These are best-effort guesses; the service degrades per-site on failure and
 # never fights bot walls (see FEEDS_CLOUDFLARE_BLOCKED).
 DEFAULT_SITE_FEEDS: dict[str, list[str]] = {
     "exame.com": [
         "https://exame.com/feed/",
         "https://exame.com/wp-json/wp/v2/posts",
+        "https://exame.com/wp-sitemap.xml",
     ],
     "infomoney.com.br": [
         "https://www.infomoney.com.br/wp-json/wp/v2/posts",
         "https://www.infomoney.com.br/feed/",
+        "https://www.infomoney.com.br/wp-sitemap.xml",
     ],
     "moneytimes.com.br": [
         "https://www.moneytimes.com.br/rss/",
         "https://www.moneytimes.com.br/feed/",
+        "https://www.moneytimes.com.br/sitemap.xml",
     ],
     "seudinheiro.com": [
         "https://seudinheiro.com/feed/",
+        "https://seudinheiro.com/sitemap.xml",
     ],
     "braziljournal.com": [
         "https://braziljournal.com/feed/",
+        "https://braziljournal.com/sitemap.xml",
     ],
     "cnnbrasil.com.br": [
         "https://www.cnnbrasil.com.br/feed/",
+        "https://www.cnnbrasil.com.br/sitemap.xml",
     ],
 }
 
-# Company-name keywords matched (case-insensitive) against feed title/content.
-# Stored in NFC (precomposed) form to match real Portuguese web content;
-# haystack is also normalized to NFC before comparison in _matches_query.
-# Escape sequences used so accents survive regardless of file encoding.
+# Company-name keywords matched (case-insensitive, whole-word) against feed
+# title/content. Stored in NFC (precomposed) form; haystack is normalized to
+# NFC before comparison in _matches_query. Escape sequences keep accents
+# intact regardless of file encoding.
 DEFAULT_COMPANY_KEYWORDS: dict[str, list[str]] = {
     "PETR4": [unicodedata.normalize("NFC", "petrobras")],
     "VALE3": [unicodedata.normalize("NFC", "vale")],
@@ -97,7 +105,18 @@ DEFAULT_COMPANY_KEYWORDS: dict[str, list[str]] = {
     ],
 }
 
-_HEADERS = {"User-Agent": "FinAgent/1.0 (+feeds fallback)"}
+# Browser-like User-Agent so sites that block generic clients still respond.
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/120.0.0.0 Safari/537.36"
+    )
+}
+
+# Max characters of full text kept per article. Truncated articles keep a
+# trailing marker so consumers know the text was cut.
+FULL_TEXT_CHAR_CAP = 4000
 
 
 def _strip_tags(text: str | None) -> str | None:
@@ -136,15 +155,10 @@ def _parse_date(raw: str | None) -> date | None:
 
 
 def _find_text(element: ET.Element, tag: str) -> str | None:
-    """Return the text of a child element, tolerant of XML namespaces.
-
-    Real feeds declare namespaces (e.g. ``dc:creator``, ``content:encoded``),
-    so match by local name when the qualified tag isn't found directly.
-    """
+    """Return the text of a child element, tolerant of XML namespaces."""
     node = element.find(tag)
     if node is not None and node.text:
         return node.text.strip()
-    # Fallback: match by local name (strip {namespace} or prefix:)
     target = tag.split(":")[-1].split("}")[-1]
     for child in element:
         local = child.tag.split("}")[-1]
@@ -213,6 +227,55 @@ def _parse_wp_json_items(json_text: str, site: str) -> list[dict]:
     return items
 
 
+def _parse_sitemap_urls(xml_text: str, site: str) -> list[dict]:
+    """Parse a sitemap XML into a list of url dicts (title/date/publisher unknown).
+
+    Used as fallback when a site's feed is thin. Items carry only ``url`` and
+    ``site``; full text is fetched later for matched hits.
+    """
+    items: list[dict] = []
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return items
+    # Sitemap index: <sitemap><loc>...</loc></sitemap>
+    sitemaps = root.findall(".//{*}sitemap/{*}loc")
+    if sitemaps:
+        for loc in sitemaps[:20]:
+            if loc.text:
+                items.append({"url": loc.text.strip(), "site": site})
+        return items
+    # Urlset: <url><loc>...</loc></url>
+    for url_el in root.findall(".//{*}url/{*}loc"):
+        if url_el.text:
+            items.append({"url": url_el.text.strip(), "site": site})
+    return items
+
+
+def _word_match(haystack: str, terms: list[str]) -> bool:
+    """True if any term appears as a whole word in haystack (case-insensitive).
+
+    Uses (?<![\\w-])/(?![\\w-]) instead of \b so a term like ``vale`` does not
+    match inside ``vale-transporte`` (hyphen is not a word boundary for us).
+    """
+    for term in terms:
+        if not term:
+            continue
+        if re.search(r"(?<![\w-])" + re.escape(term) + r"(?![\w-])", haystack):
+            return True
+    return False
+
+
+def _extract_tickers_from_query(query: str, tickers: set[str]) -> list[str]:
+    """Return configured tickers mentioned as whole words in the query."""
+    found: list[str] = []
+    q_upper = query.upper()
+    for t in tickers:
+        if re.search(r"\b" + re.escape(t) + r"\b", q_upper):
+            found.append(t)
+    return found
+
+
 class FeedsService:
     """Feeds fallback service.
 
@@ -237,6 +300,7 @@ class FeedsService:
         cloudflare_blocked: list[str] | None = None,
         tickers: list[str] | None = None,
         company_keywords: dict[str, list[str]] | None = None,
+        full_text_char_cap: int = FULL_TEXT_CHAR_CAP,
     ) -> None:
         self.db_path = (
             db_path if db_path is not None else settings.FEEDS_DB_PATH
@@ -259,6 +323,7 @@ class FeedsService:
             if company_keywords is not None
             else dict(DEFAULT_COMPANY_KEYWORDS)
         )
+        self.full_text_char_cap = full_text_char_cap
 
         self._ensure_db()
 
@@ -270,8 +335,6 @@ class FeedsService:
         return conn
 
     def _ensure_db(self) -> None:
-        import os
-
         parent = os.path.dirname(self.db_path)
         if parent:
             os.makedirs(parent, exist_ok=True)
@@ -304,7 +367,6 @@ class FeedsService:
             for item in items:
                 if not item.get("url"):
                     continue
-                # Normalize date to ISO format so SQL date comparison works
                 raw_date = item.get("date")
                 parsed_date = _parse_date(raw_date) if raw_date else None
                 date_iso = parsed_date.isoformat() if parsed_date else None
@@ -336,14 +398,14 @@ class FeedsService:
     def _load_items(
         self,
         after_date: str | None = None,
-        limit: int = 200,
+        limit: int = 10,
     ) -> list[dict]:
-        """Load stored feed items, newest first, optionally filtered by date.
+        """Load stored feed items, newest by publication date first.
 
         Dates are stored in ISO format (normalized on upsert), so the
-        ``after_date`` filter is pushed into SQL rather than applied in Python
-        over a fixed window. Items older than the 200-row window are still
-        reachable when ``after_date`` selects them.
+        ``after_date`` filter is pushed into SQL. Items are ordered by
+        publication date (not fetched_at) so search surfaces the most recent
+        news first.
         """
         after_iso = None
         if after_date:
@@ -355,8 +417,8 @@ class FeedsService:
                     """
                     SELECT url, title, content, date, publisher, site, fetched_at
                     FROM feed_items
-                    WHERE date >= ?
-                    ORDER BY fetched_at DESC
+                    WHERE date IS NOT NULL AND date >= ?
+                    ORDER BY date DESC, fetched_at DESC
                     LIMIT ?
                     """,
                     (after_iso, limit),
@@ -366,7 +428,8 @@ class FeedsService:
                     """
                     SELECT url, title, content, date, publisher, site, fetched_at
                     FROM feed_items
-                    ORDER BY fetched_at DESC
+                    WHERE date IS NOT NULL
+                    ORDER BY date DESC, fetched_at DESC
                     LIMIT ?
                     """,
                     (limit,),
@@ -430,6 +493,8 @@ class FeedsService:
         try:
             if "wp-json" in feed_url:
                 return _parse_wp_json_items(text, site), None
+            if "sitemap" in feed_url:
+                return _parse_sitemap_urls(text, site), None
             return _parse_rss_items(text, site), None
         except Exception as exc:
             latency_ms = int((time.monotonic() - start) * 1000)
@@ -451,7 +516,11 @@ class FeedsService:
             return [], error
 
     async def _fetch_full_text(self, url: str) -> str | None:
-        """Best-effort full-text fetch for a matched article URL."""
+        """Best-effort full-text fetch for a matched article URL.
+
+        Truncates to ``full_text_char_cap`` characters; truncated text keeps a
+        trailing marker so consumers know it was cut.
+        """
         start = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
@@ -464,69 +533,89 @@ class FeedsService:
                 "feeds full-text fetch error url=%s latency_ms=%s: %s", url, latency_ms, exc
             )
             return None
-        return _strip_tags(text)
+        stripped = _strip_tags(text)
+        if stripped and len(stripped) > self.full_text_char_cap:
+            stripped = stripped[: self.full_text_char_cap] + "[truncated]"
+        return stripped
 
     # -------------------------------------------------------------- matching
 
     def _matches_query(self, item: dict, query: str) -> bool:
-        """True if the item matches the query (ticker or free text)."""
+        """True if the item matches the query (ticker or free text).
+
+        Matching uses whole-word boundaries so a query like ``vale`` does not
+        match ``vale-transporte`` or ``equivalente``. A free-text query matches
+        only the query term itself (whole word) or tickers explicitly named in
+        the query (whole word) — it does not match *any* configured ticker.
+        A direct ticker query also matches that ticker's company keywords.
+        """
         haystack = " ".join(
             [
                 str(item.get("title") or ""),
                 str(item.get("content") or ""),
             ]
         ).lower()
-        # Normalize to NFC so NFD-decomposed keywords (e.g. "itau\u0301") match
-        # NFC web content (e.g. "it\u00e1u") and vice versa.
         haystack = unicodedata.normalize("NFC", haystack)
+        haystack_upper = haystack.upper()
+
         q = query.strip()
         if not q:
             return False
         q_upper = q.upper()
-        # Direct ticker match
+
+        # Direct ticker query: match ticker (whole word) or its company keywords.
         if q_upper in self.tickers:
-            if q_upper in haystack.upper():
+            if _word_match(haystack_upper, [q_upper]):
                 return True
             for kw in self.company_keywords.get(q_upper, []):
-                if kw.lower() in haystack:
+                if _word_match(haystack, [kw.lower()]):
                     return True
             return False
-        # Free-text match against tickers and company keywords
-        haystack_upper = haystack.upper()
-        for ticker in self.tickers:
-            if ticker in haystack_upper:
-                return True
+
+        # Free-text query: match the query term itself (whole word), or any
+        # ticker explicitly named in the query (whole word), or the company
+        # keywords of those named tickers.
+        if _word_match(haystack, [q.lower()]):
+            return True
+        named = _extract_tickers_from_query(q, self.tickers)
+        if _word_match(haystack_upper, named):
+            return True
+        for ticker in named:
             for kw in self.company_keywords.get(ticker, []):
-                if kw.upper() in haystack_upper:
+                if _word_match(haystack, [kw.lower()]):
                     return True
-        # Fallback: literal query substring
-        return q.lower() in haystack
+        return False
 
     # ---------------------------------------------------------------- poll
 
-    async def _poll_site(self, site: str) -> tuple[list[dict], list[DataFlag]]:
+    async def _poll_site(self, site: str) -> tuple[list[dict], list[DataFlag], list[DataFlag]]:
         """Try each feed URL for a site until one yields items.
 
-        Returns ``(items, errors)``. ``errors`` contains per-endpoint failure
-        flags; the caller decides whether to degrade the site. Empty-but-
-        successful feeds do not produce errors.
+        Returns ``(items, errors, fatal_errors)``. ``errors`` contains
+        WARNING-level per-endpoint failure flags; ``fatal_errors`` contains
+        FATAL-level endpoint errors preserved separately so callers can
+        distinguish them from WARNINGs. Empty-but-successful feeds do not
+        produce errors.
         """
         feed_urls = self.site_feeds.get(site, [])
         if not feed_urls:
-            # Construct default candidates for unknown sites
             feed_urls = [f"https://{site}/feed/", f"https://www.{site}/feed/"]
         errors: list[DataFlag] = []
+        fatal_errors: list[DataFlag] = []
         for feed_url in feed_urls:
             items, error = await self._fetch_feed(site, feed_url)
             if error is not None:
-                errors.append(error)
+                if error.is_fatal():
+                    fatal_errors.append(error)
+                else:
+                    errors.append(error)
                 continue
             if items:
-                return items, errors
+                return items, errors, fatal_errors
         # All feed URLs exhausted without items. Degrade only if there was a
         # real error; an empty-but-successful feed is not a degradation.
-        if not errors:
-            return [], []
+        if not errors and not fatal_errors:
+            return [], [], []
         blocked_flag = site in self.cloudflare_blocked
         msg = (
             f"feeds site={site} all feed endpoints failed "
@@ -539,45 +628,64 @@ class FeedsService:
         )
         errors.append(site_error)
         logger.warning("feeds site degraded: %s", site)
-        return [], errors
+        return [], errors, fatal_errors
 
     async def poll(self) -> FeedsResult:
         """Poll all configured sites and store new items in SQLite.
 
         Returns a ``FeedsResult`` with all freshly polled articles. Per-site
-        failures (Cloudflare blocks, transport errors) are recorded as WARNING
-        DataFlags with source="feeds"; the service continues with the remaining
-        sites and never raises for transport/API errors.
+        failures are recorded as DataFlags with source="feeds"; FATAL endpoint
+        errors are surfaced separately from WARNINGs. The service continues
+        with remaining sites and never raises for transport/API errors.
         """
         if not settings.FEEDS_ENABLED:
+            disabled_error = DataFlag(
+                source="feeds",
+                severity=Severity.WARNING,
+                message="feeds poll disabled via FEEDS_ENABLED=false",
+            )
             logger.info("feeds poll disabled via FEEDS_ENABLED=false")
-            return FeedsResult(articles=[], error=None)
+            return FeedsResult(articles=[], error=disabled_error)
 
         all_items: list[dict] = []
         all_errors: list[DataFlag] = []
+        all_fatal: list[DataFlag] = []
         for site in self.sites:
-            site_items, site_errors = await self._poll_site(site)
+            site_items, site_errors, site_fatal = await self._poll_site(site)
             all_items.extend(site_items)
             all_errors.extend(site_errors)
-            for flag in site_errors:
+            all_fatal.extend(site_fatal)
+            for flag in site_errors + site_fatal:
                 logger.warning("feeds degradation flag site=%s: %s", site, flag.message)
 
         written = self._upsert_items(all_items) if all_items else 0
         logger.info(
-            "feeds poll complete sites=%d articles=%d stored=%d errors=%d",
+            "feeds poll complete sites=%d articles=%d stored=%d warnings=%d fatals=%d",
             len(self.sites),
             len(all_items),
             written,
             len(all_errors),
+            len(all_fatal),
         )
 
         error: DataFlag | None = None
-        if all_errors:
+        # FATAL errors are surfaced first so callers can't miss them.
+        if all_fatal:
+            error = DataFlag(
+                source="feeds",
+                severity=Severity.FATAL,
+                message=(
+                    f"feeds poll FATAL endpoints={[e.message for e in all_fatal]}; "
+                    f"{len(all_errors)} additional warning(s)"
+                ),
+            )
+        elif all_errors:
             error = DataFlag(
                 source="feeds",
                 severity=Severity.WARNING,
                 message=(
-                    f"feeds poll degraded sites={[e.message for e in all_errors]}; "
+                    f"feeds poll degraded: "
+                    f"{'; '.join(e.message for e in all_errors)}; "
                     f"continuing with remaining sites"
                 ),
             )
@@ -597,23 +705,38 @@ class FeedsService:
 
     # ---------------------------------------------------------------- search
 
-    async def search(self, query: str, after_date: str | None = None) -> FeedsResult:
+    async def search(
+        self,
+        query: str,
+        after_date: str | None = None,
+        limit: int = 10,
+    ) -> FeedsResult:
         """Match stored feed items against ``query`` (ticker or free text).
 
-        Queries SQLite for locally stored items, filters by ``after_date`` when
-        given, matches tickers/company names locally, and fetches full text only
-        for matched hits (skipped for Cloudflare-blocked sites).
+        Queries SQLite for locally stored items (newest by publication date,
+        limited to ``limit``), matches tickers/company names locally with whole-
+        word boundaries, and fetches full text only for matched hits (skipped
+        for Cloudflare-blocked sites). Full-text fetches are bounded by a
+        semaphore and a collective deadline; per-article text is capped at
+        ``full_text_char_cap`` characters with a ``[truncated]`` marker.
 
-        Never raises for transport/API errors: failures return
-        ``FeedsResult(articles=[], error=DataFlag(source="feeds", ...))``.
-        The decision to fall back to feeds stays with the caller.
+        Never raises for transport/API errors. When feeds are disabled,
+        returns a distinguishing flag so D2-A callers can tell "disabled" from
+        "no news".
         """
         if not settings.FEEDS_ENABLED:
+            disabled_error = DataFlag(
+                source="feeds",
+                severity=Severity.WARNING,
+                message="feeds search disabled via FEEDS_ENABLED=false",
+            )
             logger.info("feeds search disabled via FEEDS_ENABLED=false")
-            return FeedsResult(articles=[], error=None)
+            return FeedsResult(articles=[], error=disabled_error)
 
         try:
-            rows = await asyncio.to_thread(self._load_items, after_date=after_date)
+            rows = await asyncio.to_thread(
+                self._load_items, after_date=after_date, limit=limit
+            )
         except Exception as exc:
             error = DataFlag(
                 source="feeds",
@@ -623,24 +746,35 @@ class FeedsService:
             logger.warning("feeds search db error: %s", exc)
             return FeedsResult(articles=[], error=error)
 
+        if not rows:
+            # Empty DB is "no news", distinct from a disabled/degraded service.
+            return FeedsResult(articles=[], error=None)
+
         matched = [r for r in rows if self._matches_query(r, query)]
         logger.info(
-            "feeds search query=%s after_date=%s loaded=%d matched=%d",
+            "feeds search query=%s after_date=%s loaded=%d matched=%d limit=%d",
             query,
             after_date,
             len(rows),
             len(matched),
+            limit,
         )
 
-        # Fetch full text concurrently for matched hits (skipped for blocked
-        # sites), bounded by a collective deadline so a large match set cannot
-        # block search indefinitely.
+        # Bounded full-text fetch: semaphore limits concurrency; collective
+        # deadline prevents a large match set from blocking search indefinitely.
+        semaphore = asyncio.Semaphore(5)
+
+        async def _bounded_fetch(item: dict) -> str | None:
+            site = item.get("site")
+            if not item.get("url") or site in self.cloudflare_blocked:
+                return None
+            async with semaphore:
+                return await self._fetch_full_text(item["url"])
+
         fetch_tasks: list[tuple[dict, asyncio.Task]] = []
         for item in matched:
-            site = item.get("site")
-            if item.get("url") and site not in self.cloudflare_blocked:
-                task = asyncio.create_task(self._fetch_full_text(item["url"]))
-                fetch_tasks.append((item, task))
+            task = asyncio.create_task(_bounded_fetch(item))
+            fetch_tasks.append((item, task))
 
         try:
             async with asyncio.timeout(30):
@@ -660,7 +794,7 @@ class FeedsService:
         for item in matched:
             site = item.get("site")
             content = item.get("content")
-            if item.get("url") and site not in self.cloudflare_blocked and task_idx < len(results):
+            if task_idx < len(results):
                 full_text = results[task_idx]
                 task_idx += 1
                 if isinstance(full_text, str) and full_text:

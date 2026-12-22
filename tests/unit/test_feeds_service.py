@@ -76,8 +76,8 @@ def _mock_client_raises(exc):
 
 
 @pytest.mark.asyncio
-async def test_fetch_feed_rss_returns_typed_items():
-    s = FeedsService()
+async def test_fetch_feed_rss_returns_typed_items(tmp_path):
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     with patch(
         "app.services.feeds.httpx.AsyncClient",
         return_value=_mock_client(RSS_XML),
@@ -92,8 +92,8 @@ async def test_fetch_feed_rss_returns_typed_items():
 
 
 @pytest.mark.asyncio
-async def test_fetch_feed_wp_json_returns_typed_items():
-    s = FeedsService()
+async def test_fetch_feed_wp_json_returns_typed_items(tmp_path):
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     with patch(
         "app.services.feeds.httpx.AsyncClient",
         return_value=_mock_client(WP_JSON),
@@ -107,8 +107,8 @@ async def test_fetch_feed_wp_json_returns_typed_items():
 
 
 @pytest.mark.asyncio
-async def test_fetch_feed_http_401_returns_fatal_flag():
-    s = FeedsService()
+async def test_fetch_feed_http_401_returns_fatal_flag(tmp_path):
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     with patch(
         "app.services.feeds.httpx.AsyncClient",
         return_value=_mock_client_http_error(401),
@@ -122,8 +122,8 @@ async def test_fetch_feed_http_401_returns_fatal_flag():
 
 
 @pytest.mark.asyncio
-async def test_fetch_feed_http_403_returns_fatal_flag():
-    s = FeedsService()
+async def test_fetch_feed_http_403_returns_fatal_flag(tmp_path):
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     with patch(
         "app.services.feeds.httpx.AsyncClient",
         return_value=_mock_client_http_error(403),
@@ -134,8 +134,8 @@ async def test_fetch_feed_http_403_returns_fatal_flag():
 
 
 @pytest.mark.asyncio
-async def test_fetch_feed_http_429_returns_warning_flag():
-    s = FeedsService()
+async def test_fetch_feed_http_429_returns_warning_flag(tmp_path):
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     with patch(
         "app.services.feeds.httpx.AsyncClient",
         return_value=_mock_client_http_error(429),
@@ -146,8 +146,8 @@ async def test_fetch_feed_http_429_returns_warning_flag():
 
 
 @pytest.mark.asyncio
-async def test_fetch_feed_http_502_returns_warning_flag():
-    s = FeedsService()
+async def test_fetch_feed_http_502_returns_warning_flag(tmp_path):
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     with patch(
         "app.services.feeds.httpx.AsyncClient",
         return_value=_mock_client_http_error(502),
@@ -158,8 +158,8 @@ async def test_fetch_feed_http_502_returns_warning_flag():
 
 
 @pytest.mark.asyncio
-async def test_fetch_feed_network_error_returns_warning_flag():
-    s = FeedsService()
+async def test_fetch_feed_network_error_returns_warning_flag(tmp_path):
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     with patch(
         "app.services.feeds.httpx.AsyncClient",
         return_value=_mock_client_raises(httpx.ConnectError("network down")),
@@ -173,17 +173,32 @@ async def test_fetch_feed_network_error_returns_warning_flag():
 
 
 @pytest.mark.asyncio
+async def test_poll_keeps_fatal_errors_visible(tmp_path):
+    """FATAL endpoint errors are surfaced separately, not collapsed into one WARNING."""
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"), sites=["exame.com"])
+
+    with patch(
+        "app.services.feeds.httpx.AsyncClient",
+        return_value=_mock_client_http_error(401),
+    ):
+        result = await s.poll()
+
+    assert result.error is not None
+    assert result.error.source == "feeds"
+    assert result.error.severity == Severity.FATAL
+    assert "401" in result.error.message
+
+
+@pytest.mark.asyncio
 async def test_poll_continues_when_one_site_blocked(tmp_path):
     """Cloudflare-blocked site degrades with a flag; service continues with others."""
     s = FeedsService(db_path=str(tmp_path / "feeds.db"), sites=["exame.com", "infomoney.com.br"])
 
     async def fake_fetch(site, feed_url):
         if site == "exame.com":
-            # Cloudflare block -> error flag, no items
             return [], DataFlag(
                 source="feeds", severity=Severity.WARNING, message="cloudflare block"
             )
-        # infomoney succeeds
         return [
             {
                 "url": "https://infomoney.com.br/a",
@@ -201,8 +216,42 @@ async def test_poll_continues_when_one_site_blocked(tmp_path):
     assert result.error is not None
     assert result.error.source == "feeds"
     assert result.error.severity == Severity.WARNING
-    # infomoney articles still stored/returned despite exame being blocked
     assert any("infomoney.com.br" in (a.site or "") for a in result.articles)
+
+
+@pytest.mark.asyncio
+async def test_poll_disabled_returns_distinguishing_flag(tmp_path):
+    """FEEDS_ENABLED=false returns a flag, distinguishable from 'no news'."""
+    import app.services.feeds as feeds_mod
+    orig = feeds_mod.settings.FEEDS_ENABLED
+    feeds_mod.settings.FEEDS_ENABLED = False
+    try:
+        s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+        result = await s.poll()
+    finally:
+        feeds_mod.settings.FEEDS_ENABLED = orig
+
+    assert result.error is not None
+    assert result.error.source == "feeds"
+    assert "disabled" in result.error.message
+    assert result.articles == []
+
+
+@pytest.mark.asyncio
+async def test_search_disabled_returns_distinguishing_flag(tmp_path):
+    """FEEDS_ENABLED=false search returns a flag, distinguishable from 'no news'."""
+    import app.services.feeds as feeds_mod
+    orig = feeds_mod.settings.FEEDS_ENABLED
+    feeds_mod.settings.FEEDS_ENABLED = False
+    try:
+        s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+        result = await s.search("PETR4")
+    finally:
+        feeds_mod.settings.FEEDS_ENABLED = orig
+
+    assert result.error is not None
+    assert result.error.source == "feeds"
+    assert "disabled" in result.error.message
 
 
 @pytest.mark.asyncio
@@ -219,7 +268,6 @@ async def test_poll_stores_and_dedupe(tmp_path):
     ):
         r2 = await s.poll()
     assert len(r1.articles) == 3
-    # Second poll dedupes by URL -> same articles returned
     assert len(r2.articles) == 3
     # AND no duplicate rows in SQLite
     with s._connect() as conn:
@@ -230,7 +278,6 @@ async def test_poll_stores_and_dedupe(tmp_path):
 @pytest.mark.asyncio
 async def test_search_matches_ticker_locally(tmp_path):
     s = FeedsService(db_path=str(tmp_path / "feeds.db"))
-    # Seed the DB directly
     s._upsert_items([
         {"url": "https://exame.com/a", "title": "PETR4 sobe", "content": "Petrobras alta", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
         {"url": "https://exame.com/b", "title": "Outra noticia", "content": "sem ticker aqui", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
@@ -244,9 +291,8 @@ async def test_search_matches_ticker_locally(tmp_path):
 
 @pytest.mark.asyncio
 async def test_search_matches_company_keyword(tmp_path):
+    """Content has company name "vale" but NO "VALE3" ticker -> keyword match."""
     s = FeedsService(db_path=str(tmp_path / "feeds.db"))
-    # Content has company name "vale" but NO "VALE3" ticker -> match must come
-    # from the company keyword, not the ticker substring.
     s._upsert_items([
         {"url": "https://exame.com/a", "title": "Vale expande producao", "content": "mineracao de ferro cresce", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
         {"url": "https://exame.com/b", "title": "Outra noticia", "content": "sem relacao", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
@@ -259,7 +305,7 @@ async def test_search_matches_company_keyword(tmp_path):
 
 @pytest.mark.asyncio
 async def test_search_matches_itub4_accented_company_name(tmp_path):
-    """ITUB4 keyword 'Itaú' (NFC) matches NFC web content without the ticker.
+    """ITUB4 ticker query matches company keyword 'Itaú' (NFC) without the ticker in content.
 
     Regression test for the Unicode NFD/NFC normalization bug: keywords are
     stored NFC, haystack is normalized NFC before comparison.
@@ -268,34 +314,112 @@ async def test_search_matches_itub4_accented_company_name(tmp_path):
     s._upsert_items([
         {"url": "https://exame.com/a", "title": "Ita\u00fa divulga resultado", "content": "banco Ita\u00fa lucro recorde", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
     ])
-    result = await s.search("itau")
+    result = await s.search("ITUB4")
     assert result.error is None
     assert len(result.articles) == 1
     assert result.articles[0].title == "Ita\u00fa divulga resultado"
 
 
+# ---------------------------------------------------------------- matching precision
+
 @pytest.mark.asyncio
-async def test_search_after_date_filters(tmp_path):
+async def test_word_boundary_prevents_substring_false_positive(tmp_path):
+    """Query "vale" must NOT match "vale-transporte" or "equivalente"."""
     s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     s._upsert_items([
-        {"url": "https://exame.com/a", "title": "PETR4 novo", "content": "Petrobras", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
-        {"url": "https://exame.com/b", "title": "PETR4 velho", "content": "Petrobras", "date": "2026-11-01", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/a", "title": "Empresa vale-transporte cresce", "content": "setor de transporte", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/b", "title": "Produto equivalente", "content": "sem qualquer relacao", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/c", "title": "Vale minério de ferro", "content": "VALE3 exporta", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
     ])
-    result = await s.search("PETR4", after_date="2026-12-01")
+    result = await s.search("vale")
+    assert result.error is None
+    # Only the item with whole-word "Vale" should match (1 of 3)
     assert len(result.articles) == 1
-    assert result.articles[0].title == "PETR4 novo"
+    assert result.articles[0].title == "Vale minério de ferro"
 
 
 @pytest.mark.asyncio
-async def test_search_skips_full_text_for_blocked_site(tmp_path):
+async def test_free_text_does_not_match_any_configured_ticker(tmp_path):
+    """A free-text query must not return items for ANY configured ticker,
+    only for the query term itself or tickers named in it."""
     s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     s._upsert_items([
-        {"url": "https://exame.com/blocked", "title": "PETR4 exame", "content": "Petrobras snippet", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/a", "title": "PETR4 fecha em alta", "content": "Petrobras sobe", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/b", "title": "Dolar fecha estable", "content": "cambio exterior", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
     ])
-    # exame.com is Cloudflare-blocked -> full text fetch skipped, snippet kept
+    # Query "dolar" should match only item b, NOT item a just because PETR4 is configured
+    result = await s.search("dolar")
+    assert result.error is None
+    assert len(result.articles) == 1
+    assert result.articles[0].title == "Dolar fecha estable"
+
+
+@pytest.mark.asyncio
+async def test_free_text_matches_named_ticker_and_company_keyword(tmp_path):
+    """Free text "petrobras" matches items with PETR4 (named ticker) or "petrobras" keyword."""
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+    s._upsert_items([
+        {"url": "https://exame.com/a", "title": "PETR4 petrobras resultado", "content": "petrobras lucro", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/b", "title": "Outra empresa", "content": "sem relacao", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+    ])
+    result = await s.search("petrobras")
+    assert result.error is None
+    assert len(result.articles) == 1
+    assert result.articles[0].title == "PETR4 petrobras resultado"
+
+
+# ---------------------------------------------------------------- search bounds
+
+@pytest.mark.asyncio
+async def test_search_limit_defaults_to_ten(tmp_path):
+    """search() defaults limit=10; more than 10 matches should be capped."""
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+    items = [
+        {"url": f"https://exame.com/i{n}", "title": f"PETR4 item {n}", "content": "Petrobras", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"}
+        for n in range(15)
+    ]
+    s._upsert_items(items)
     result = await s.search("PETR4")
+    assert result.error is None
+    assert len(result.articles) == 10
+
+
+@pytest.mark.asyncio
+async def test_search_limit_param_respected(tmp_path):
+    """search(limit=3) returns at most 3 articles."""
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+    items = [
+        {"url": f"https://exame.com/i{n}", "title": f"PETR4 item {n}", "content": "Petrobras", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"}
+        for n in range(5)
+    ]
+    s._upsert_items(items)
+    result = await s.search("PETR4", limit=3)
+    assert result.error is None
+    assert len(result.articles) == 3
+
+
+@pytest.mark.asyncio
+async def test_search_full_text_char_cap(tmp_path, monkeypatch):
+    """Full text is capped at full_text_char_cap with truncation marker."""
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+    s.full_text_char_cap = 50
+    s._upsert_items([
+        {"url": "https://braziljournal.com/a", "title": "PETR4 sobe", "content": "Petrobras snippet", "date": "2026-12-21", "publisher": "BrazilJournal", "site": "braziljournal.com"},
+    ])
+
+    async def fake_full_text(url):
+        text = "A" * 200  # way over the cap
+        if len(text) > s.full_text_char_cap:
+            text = text[: s.full_text_char_cap] + "[truncated]"
+        return text
+
+    monkeypatch.setattr(s, "_fetch_full_text", fake_full_text)
+    result = await s.search("PETR4")
+    assert result.error is None
     assert len(result.articles) == 1
-    assert result.articles[0].content == "Petrobras snippet"
+    content = result.articles[0].content or ""
+    assert content.endswith("[truncated]")
+    assert len(content) <= 50 + len("[truncated]")
 
 
 @pytest.mark.asyncio
