@@ -108,7 +108,7 @@ def _parse_date(raw: str | None) -> date | None:
     # ISO-ish: 2026-12-21T10:00:00 or 2026-12-21
     for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%d"):
         try:
-            return datetime.strptime(raw[: len(fmt)], fmt).date()
+            return datetime.strptime(raw, fmt).date()
         except ValueError:
             continue
     # RFC-2822: Mon, 21 Dec 2026 10:00:00 GMT
@@ -122,6 +122,24 @@ def _parse_date(raw: str | None) -> date | None:
         return parsed.date()
     except ValueError:
         pass
+    return None
+
+
+def _find_text(element: ET.Element, tag: str) -> str | None:
+    """Return the text of a child element, tolerant of XML namespaces.
+
+    Real feeds declare namespaces (e.g. ``dc:creator``, ``content:encoded``),
+    so match by local name when the qualified tag isn't found directly.
+    """
+    node = element.find(tag)
+    if node is not None and node.text:
+        return node.text.strip()
+    # Fallback: match by local name (strip {namespace} or prefix:)
+    target = tag.split(":")[-1].split("}")[-1]
+    for child in element:
+        local = child.tag.split("}")[-1]
+        if local == target and child.text:
+            return child.text.strip()
     return None
 
 
@@ -148,13 +166,6 @@ def _parse_rss_items(xml_text: str, site: str) -> list[dict]:
     return items
 
 
-def _find_text(element: ET.Element, tag: str) -> str | None:
-    node = element.find(tag)
-    if node is None or not node.text:
-        return None
-    return node.text.strip()
-
-
 def _parse_wp_json_items(json_text: str, site: str) -> list[dict]:
     """Parse a WordPress wp-json /posts response into item dicts."""
     import json
@@ -173,9 +184,15 @@ def _parse_wp_json_items(json_text: str, site: str) -> list[dict]:
         content_obj = post.get("content") or {}
         items.append(
             {
-                "title": (title_obj.get("rendered") if isinstance(title_obj, dict) else None),
+                "title": (
+                    title_obj.get("rendered")
+                    if isinstance(title_obj, dict)
+                    else None
+                ),
                 "content": _strip_tags(
-                    content_obj.get("rendered") if isinstance(content_obj, dict) else None
+                    content_obj.get("rendered")
+                    if isinstance(content_obj, dict)
+                    else None
                 ),
                 "url": post.get("link"),
                 "date": post.get("date"),
@@ -310,34 +327,23 @@ class FeedsService:
         """Load stored feed items, newest first, optionally filtered by date."""
         after = _parse_date(after_date) if after_date else None
         with self._connect() as conn:
-            if after:
-                rows = conn.execute(
-                    """
-                    SELECT url, title, content, date, publisher, site, fetched_at
-                    FROM feed_items
-                    ORDER BY fetched_at DESC
-                    LIMIT ?
-                    """,
-                    (limit,),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT url, title, content, date, publisher, site, fetched_at
-                    FROM feed_items
-                    ORDER BY fetched_at DESC
-                    LIMIT ?
-                    """,
-                    (limit,),
-                ).fetchall()
+            rows = conn.execute(
+                """
+                SELECT url, title, content, date, publisher, site, fetched_at
+                FROM feed_items
+                ORDER BY fetched_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
         items = [dict(r) for r in rows]
         if after:
-            items = [
-                i
-                for i in items
-                if (parsed := _parse_date(i.get("date"))) is not None
-                and parsed >= after
-            ]
+            filtered: list[dict] = []
+            for i in items:
+                parsed = _parse_date(i.get("date"))
+                if parsed is not None and parsed >= after:
+                    filtered.append(i)
+            items = filtered
         return items
 
     # ---------------------------------------------------------------- fetch
@@ -449,7 +455,7 @@ class FeedsService:
         q_upper = q.upper()
         # Direct ticker match
         if q_upper in self.tickers:
-            if q_upper in haystack:
+            if q_upper in haystack.upper():
                 return True
             for kw in self.company_keywords.get(q_upper, []):
                 if kw.lower() in haystack:
