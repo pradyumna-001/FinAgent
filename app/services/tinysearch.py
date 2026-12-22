@@ -36,8 +36,8 @@ class TinySearchArticle:
     title: str | None
     content: str | None
     url: str | None
-    date: str | None
-    publisher: str | None
+    date: str | None = None
+    publisher: str | None = None
 
 
 @dataclass(frozen=True)

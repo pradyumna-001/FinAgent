@@ -6,7 +6,7 @@ import pytest
 
 from app.agents.company import company_agent_node
 from app.graph.state import DataFlag, create_initial_state
-from app.services.tavily import TavilyArticle, TavilyResult
+from app.services.tinysearch import TinySearchArticle, TinySearchResult
 from app.utils.flags import Severity
 
 
@@ -22,34 +22,34 @@ def make_state():
 
 
 def _tavily_result(articles=None, error=None):
-    return TavilyResult(articles=articles or [], error=error)
+    return TinySearchResult(articles=articles or [], error=error)
 
 
 @pytest.mark.asyncio
 async def test_company_agent_no_key():
-    from app.services.tavily import TavilyConfigError
-    with patch("app.agents.company.TavilyService", side_effect=TavilyConfigError("TAVILY_API_KEY missing or empty")):
+    from app.services.tinysearch import TinySearchConfigError
+    with patch("app.agents.company.TinySearchService", side_effect=TinySearchConfigError("TINYSEARCH_API_KEY missing or empty")):
         state = make_state()
         result = await company_agent_node(state)
 
     assert result["company_events"]["PETR4"] == []
     flag = result["flags"][-1]
     assert isinstance(flag, DataFlag)
-    assert flag.source == "tavily"
+    assert flag.source == "tinysearch"
     assert flag.severity == Severity.FATAL
     assert isinstance(result["data_freshness"]["PETR4"], datetime)
 
 
 @pytest.mark.asyncio
 async def test_company_agent_llm_none():
-    article = TavilyArticle(
+    article = TinySearchArticle(
         title="PETR4 earnings Q3",
         content="Petrobras reported record earnings...",
         url="https://infomoney.com.br/petr4",
     )
     result = _tavily_result(articles=[article])
 
-    with patch("app.agents.company.TavilyService") as MockService:
+    with patch("app.agents.company.TinySearchService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         with patch("app.agents.company.summarize", new=AsyncMock(return_value=None)):
             state = make_state()
@@ -65,14 +65,14 @@ async def test_company_agent_llm_none():
 
 @pytest.mark.asyncio
 async def test_company_agent_happy_path():
-    article = TavilyArticle(
+    article = TinySearchArticle(
         title="PETR4 earnings Q3",
         content="Petrobras reported record earnings...",
         url="https://infomoney.com.br/petr4",
     )
     result = _tavily_result(articles=[article])
 
-    with patch("app.agents.company.TavilyService") as MockService:
+    with patch("app.agents.company.TinySearchService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         with patch("app.agents.company.summarize", new=AsyncMock(return_value="Resumo de earnings da Petrobras.")):
             state = make_state()
@@ -89,10 +89,10 @@ async def test_company_agent_happy_path():
 
 @pytest.mark.asyncio
 async def test_company_agent_tavily_service_error():
-    error = DataFlag(source="tavily", severity=Severity.WARNING, message="Tavily request error: network down")
+    error = DataFlag(source="tinysearch", severity=Severity.WARNING, message="TinySearch request error: network down")
     result = _tavily_result(error=error)
 
-    with patch("app.agents.company.TavilyService") as MockService:
+    with patch("app.agents.company.TinySearchService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         state = make_state()
         res = await company_agent_node(state)
@@ -100,14 +100,14 @@ async def test_company_agent_tavily_service_error():
     assert res["company_events"]["PETR4"] == []
     flag = res["flags"][-1]
     assert isinstance(flag, DataFlag)
-    assert flag.source == "tavily"
+    assert flag.source == "tinysearch"
     assert flag.severity == Severity.WARNING
 
 
 @pytest.mark.asyncio
 async def test_company_agent_logs_entry(caplog):
     with caplog.at_level(logging.INFO, logger="app.agents.company"):
-        with patch("app.agents.company.TavilyService") as MockService:
+        with patch("app.agents.company.TinySearchService") as MockService:
             MockService.return_value.search = AsyncMock(return_value=_tavily_result())
             await company_agent_node(make_state())
     records = [r for r in caplog.records if r.name == "app.agents.company"]
