@@ -1,19 +1,19 @@
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import settings
 from app.graph.state import AgentState, MacroOutput
 from app.prompts.macro import MACRO_PROMPTS
 from app.services.llm import summarize
 from app.services.sse import sse_service
-from app.services.tavily import TavilyConfigError, TavilyService
+from app.services.tinysearch import TinySearchConfigError, TinySearchService
 from app.utils.flags import DataFlag, Severity
 
 logger = logging.getLogger(__name__)
 
 
 async def macro_agent_node(state: AgentState) -> dict:
-    """Pull macro-news via TavilyService, build a MacroOutput, and update
+    """Pull macro-news via TinySearchService, build a MacroOutput, and update
     AgentState in-place. Failures append a DataFlag and returns
     with macro_context=None - never raises.
     """
@@ -38,11 +38,11 @@ async def macro_agent_node(state: AgentState) -> dict:
     new_flags = []
 
     try:
-        tavily = TavilyService(api_key=settings.TAVILY_API_KEY)
-    except TavilyConfigError as exc:
+        tinysearch = TinySearchService(api_key=settings.TINYSEARCH_API_KEY)
+    except TinySearchConfigError as exc:
         new_flags.append(
             DataFlag(
-                source="tavily",
+                source="tinysearch",
                 severity=Severity.FATAL,
                 message=str(exc)
             )
@@ -63,7 +63,8 @@ async def macro_agent_node(state: AgentState) -> dict:
             "flags": new_flags
         }
 
-    result = await tavily.search(
+    after_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
+    result = await tinysearch.search(
         query="macro news Brazil",
         include_domains=[
             "bcb.gov.br",
@@ -71,7 +72,7 @@ async def macro_agent_node(state: AgentState) -> dict:
             "br.reuters.com",
             "bloomberg.com.br"
         ],
-        max_results=10
+        after_date=after_date
     )
     if result.error:
         confidence = state["confidence_scores"].get("macro", 1.0)

@@ -1,19 +1,19 @@
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import settings
 from app.graph.state import AgentState, CompanyEvent
 from app.prompts.company import COMPANY_PROMPTS
 from app.services.llm import summarize
 from app.services.sse import sse_service
-from app.services.tavily import TavilyConfigError, TavilyService
+from app.services.tinysearch import TinySearchConfigError, TinySearchService
 from app.utils.flags import DataFlag, Severity
 
 logger = logging.getLogger(__name__)
 
 
 async def company_agent_node(state: AgentState) -> dict:
-    """Pull company news via TavilyService for ticker in state, extract
+    """Pull company news via TinySearchService for ticker in state, extract
     CompanyEvents via NVIDIA NIM, and update AgentState in-place.
     Failures append a DataFlag and return - never raises.
     """
@@ -40,11 +40,11 @@ async def company_agent_node(state: AgentState) -> dict:
     ticker = state["current_ticker"]
 
     try:
-        tavily = TavilyService(api_key=settings.TAVILY_API_KEY)
-    except TavilyConfigError as exc:
+        tinysearch = TinySearchService(api_key=settings.TINYSEARCH_API_KEY)
+    except TinySearchConfigError as exc:
         new_flags.append(
             DataFlag(
-                source="tavily",
+                source="tinysearch",
                 severity=Severity.FATAL,
                 message=str(exc)
             )
@@ -65,14 +65,15 @@ async def company_agent_node(state: AgentState) -> dict:
             "flags": new_flags,
             "confidence_scores": {ticker: confidence}
         }
-    result = await tavily.search(
+    after_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
+    result = await tinysearch.search(
         query=f"{ticker} news Brazil",
         include_domains=[
             "cvm.gov.br",
             "infomoney.com.br",
             "globo.com/valor-economico"
         ],
-        max_results=10
+        after_date=after_date
     )
     if result.error:
         new_flags.append(result.error)
