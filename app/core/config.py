@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     SECRET_KEY: str = Field(..., description="FastAPI secret key")
     NVIDIA_API_KEY: str = Field(..., description="NVIDIA API key")
     TAVILY_API_KEY: str = Field(..., description="Tavily API key")
+    TINYSEARCH_API_KEY: str = Field(..., description="TinySearch API key")
+    TINYSEARCH_BASE_URL: str = Field(
+        default="https://api.search.tinyfish.ai", description="TinySearch API base URL"
+    )
     NVIDIA_BASE_URL: str = Field(default="https://integrate.api.nvidia.com/v1", description="NVIDIA base URL")
     NVIDIA_MODEL: str = Field(default="openai/gpt-oss-20b", description="Primary NVIDIA model")
     NVIDIA_FALLBACK_MODEL: str = Field(default="openai/gpt-oss-20b", description="Fallback model")
