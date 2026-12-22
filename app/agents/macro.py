@@ -65,12 +65,14 @@ async def macro_agent_node(state: AgentState) -> dict:
 
     after_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
     result = await tinysearch.search(
-        query="macro news Brazil",
+        query="notícias macro economia Brasil",
         include_domains=[
             "bcb.gov.br",
             "ibge.gov.br",
-            "br.reuters.com",
-            "bloomberg.com.br"
+            "exame.com",
+            "infomoney.com.br",
+            "moneytimes.com.br",
+            "braziljournal.com",
         ],
         after_date=after_date
     )

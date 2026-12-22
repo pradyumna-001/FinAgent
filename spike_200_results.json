@@ -1,0 +1,26 @@
+{
+  "measured_at": "2026-12-22T18:14:48.694167+00:00",
+  "results": {
+    "PETR4": {
+      "mentions": 10,
+      "recent": 9,
+      "dated": 9,
+      "total": 10,
+      "pass": true
+    },
+    "VALE3": {
+      "mentions": 10,
+      "recent": 9,
+      "dated": 9,
+      "total": 10,
+      "pass": true
+    },
+    "ITUB4": {
+      "mentions": 9,
+      "recent": 9,
+      "dated": 9,
+      "total": 10,
+      "pass": true
+    }
+  }
+}

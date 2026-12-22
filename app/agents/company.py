@@ -11,6 +11,17 @@ from app.utils.flags import DataFlag, Severity
 
 logger = logging.getLogger(__name__)
 
+_COMPANY_NAMES = {
+    "PETR4": "Petrobras",
+    "VALE3": "Vale",
+    "ITUB4": "Itaú",
+}
+
+
+def company_name(ticker: str) -> str:
+    """Return the enriched company name for a ticker (spike-aligned query)."""
+    return _COMPANY_NAMES.get(ticker, ticker)
+
 
 async def company_agent_node(state: AgentState) -> dict:
     """Pull company news via TinySearchService for ticker in state, extract
@@ -67,11 +78,14 @@ async def company_agent_node(state: AgentState) -> dict:
         }
     after_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
     result = await tinysearch.search(
-        query=f"{ticker} news Brazil",
+        query=f"{company_name(ticker)} {ticker}",
         include_domains=[
-            "cvm.gov.br",
+            "exame.com",
             "infomoney.com.br",
-            "globo.com/valor-economico"
+            "moneytimes.com.br",
+            "seudinheiro.com",
+            "braziljournal.com",
+            "cnnbrasil.com.br",
         ],
         after_date=after_date
     )

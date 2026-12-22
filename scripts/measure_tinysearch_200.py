@@ -7,8 +7,14 @@ bar:
     mentions >= 3 of top 10 mention ticker/company
     recent   >= 2 dated within 30 days
 
+Replicates the spike #188 winning conditions: enriched query per ticker
+(e.g. "Petrobras PETR4") restricted via include_domains to the six
+financial sites (exame.com, infomoney.com.br, moneytimes.com.br,
+seudinheiro.com, braziljournal.com, cnnbrasil.com.br).
+
 Usage:
-    python scripts/measure_tinysearch_200.py        # needs TINYSEARCH_API_KEY + network
+    python scripts/measure_tinysearch_200.py        # needs TINYSEARCH_API_KEY
+                                                   # or TINYFISH_API_KEY + network
     python scripts/measure_tinysearch_200.py --dry-run   # prints plan, no network
 
 Writes results JSON to spike_200_results.json and prints a markdown table.
@@ -23,9 +29,22 @@ import asyncio
 import json
 import os
 import re
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+DOMAINS = [
+    "exame.com",
+    "infomoney.com.br",
+    "moneytimes.com.br",
+    "seudinheiro.com",
+    "braziljournal.com",
+    "cnnbrasil.com.br",
+]
+
+# Enriched queries per ticker, replicating spike #188 winning conditions.
 TICKERS = {
     "PETR4": ("Petrobras PETR4", r"PETR4|Petrobras"),
     "VALE3": ("Vale VALE3", r"VALE3|\bVale\b"),
@@ -91,19 +110,30 @@ def score(articles, pattern: str) -> dict:
 
 
 async def run_tinysearch() -> dict:
-    # Lazy import: app.core.config.Settings requires TINYSEARCH_API_KEY and
-    # would fail at import time when no key is configured.
+    # Lazy import: app.core.config.Settings no longer requires
+    # TINYSEARCH_API_KEY (optional), so importing is safe without a key.
     from app.services.tinysearch import TinySearchConfigError, TinySearchService
+
+    # Accept either key name (.env may carry TINYFISH_API_KEY or
+    # TINYSEARCH_API_KEY).
+    key = os.environ.get("TINYSEARCH_API_KEY") or os.environ.get("TINYFISH_API_KEY")
+    if key:
+        os.environ.setdefault("TINYSEARCH_API_KEY", key)
 
     try:
         svc = TinySearchService()
     except TinySearchConfigError:
-        return {"error": "TINYSEARCH_API_KEY not set (.env or environment)"}
+        return {"error": "TINYSEARCH_API_KEY/TINYFISH_API_KEY not set (.env or environment)"}
 
     after = CUT.strftime("%Y-%m-%d")
     out = {}
     for ticker, (query, pattern) in TICKERS.items():
-        result = await svc.search(query=query, after_date=after, page=0)
+        result = await svc.search(
+            query=query,
+            include_domains=DOMAINS,
+            after_date=after,
+            page=0,
+        )
         if result.error:
             out[ticker] = {"error": result.error.message, "pass": False}
             continue
