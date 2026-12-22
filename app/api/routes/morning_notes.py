@@ -117,6 +117,10 @@ async def read_morning_note(
             "flags": note.flags,
             "pipeline_run_id": note.pipeline_run_id,
 
+            # Per-ticker recommendations JSONB ({ticker: {action, justification,
+            # confidence}}); the frontend note screen renders from this.
+            "recommendations": note.recommendations or {},
+
             "recommendation": {
                 "action": note.recommendation.action,
                 "confidence": note.recommendation.confidence,
@@ -125,8 +129,8 @@ async def read_morning_note(
             } if note.recommendation else None,
 
             "manager_name": note.manager.name,
-            "company_ticker": note.company.ticker,
-            "company_name": note.company.name
+            "company_ticker": note.company.ticker if note.company else None,
+            "company_name": note.company.name if note.company else None
         }
 
     return response
