@@ -8,6 +8,9 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
+    Integer,
+    Numeric,
     String,
     Text,
     func,
@@ -155,3 +158,65 @@ class Feedback(Base):
     justification: Mapped[str] = mapped_column(Text, nullable=False)
     comment: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ModelPricing(Base):
+    """Price card for a model/service, versioned by effective date.
+
+    Each ledger line freezes the price of its era at call time, so historical
+    cost never changes when the price table is updated.
+    """
+
+    __tablename__ = "model_pricing"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    service: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    price_per_input_token: Mapped[float | None] = mapped_column(Numeric(18, 10), nullable=True)
+    price_per_output_token: Mapped[float | None] = mapped_column(Numeric(18, 10), nullable=True)
+    price_per_call: Mapped[float | None] = mapped_column(Numeric(18, 10), nullable=True)
+    effective_from: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_model_pricing_model_service_active", "model", "service", "active"),
+    )
+
+
+class CostLedger(Base):
+    """One line per LLM/service call, recording cost and attribution.
+
+    Recortes (slices) are done with GROUP BY on pipeline_run_id, morning_note_id,
+    ticker or agent. Cost is computed and frozen at call time; NULL means unknown
+    (e.g. no usage returned by the upstream service).
+    """
+
+    __tablename__ = "cost_ledger"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pipeline_run_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    morning_note_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    ticker: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
+    agent: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    service: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cost: Mapped[float | None] = mapped_column(Numeric(18, 6), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        CheckConstraint("status IN ('success', 'error')", name="ck_cost_ledger_status"),
+        nullable=False,
+    )
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_cost_ledger_created_at", "created_at"),
+        Index("ix_cost_ledger_ticker_created", "ticker", "created_at"),
+    )
