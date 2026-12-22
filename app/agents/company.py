@@ -99,10 +99,20 @@ async def company_agent_node(state: AgentState) -> dict:
         top = result.articles[0]
         raw_text = f"{top.title or ''}\n\n{top.content or ''}\n{top.url or ''}"
 
-        summary = await summarize(
-            system=COMPANY_PROMPTS.system,
-            user=COMPANY_PROMPTS.build_user_prompt(raw_text=raw_text)
-        )
+        try:
+            summary = await summarize(
+                system=COMPANY_PROMPTS.system,
+                user=COMPANY_PROMPTS.build_user_prompt(raw_text=raw_text)
+            )
+        except Exception as exc:
+            new_flags.append(
+                DataFlag(
+                    source="nvidia_nim",
+                    severity=Severity.WARNING,
+                    message=f"Summarization raised {exc.__class__.__name__}; using raw content"
+                )
+            )
+            summary = top.content or ""
 
         if summary is None:
             new_flags.append(
