@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     TAVILY_API_KEY: str = Field(..., description="Tavily API key")
     TAVILY_OPEN_URL: str = Field(default="http://tavily-open:8000/tavily/search", description="Tavily-Open API URL")
     TAVILY_OPEN_ENABLED: bool = Field(default=True, description="Enable tavily-open fallback")
+    TINYSEARCH_API_KEY: str | None = Field(
+        default=None, description="TinySearch API key (optional; degrades to TinySearchConfigError if missing)"
+    )
+    TINYSEARCH_BASE_URL: str = Field(
+        default="https://api.search.tinyfish.ai", description="TinySearch API base URL"
+    )
     NVIDIA_BASE_URL: str = Field(default="https://integrate.api.nvidia.com/v1", description="NVIDIA base URL")
     NVIDIA_MODEL: str = Field(default="openai/gpt-oss-20b", description="Primary NVIDIA model")
     NVIDIA_FALLBACK_MODEL: str = Field(default="openai/gpt-oss-20b", description="Fallback model")

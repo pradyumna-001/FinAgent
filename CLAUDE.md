@@ -16,7 +16,7 @@ Generates daily morning notes + buy/sell/keep recommendations for B3 equities at
 | Web Framework | FastAPI + Uvicorn |
 | Agent Orchestration | LangGraph 1.2+ (StateGraph, parallel fan-out/fan-in) |
 | LLM Provider | NVIDIA NIM (OpenAI-compatible) — primary + fallback |
-| Web Search | Tavily Python SDK |
+| Web Search | TinySearch (primary), Tavily Python SDK (retained, not wired as primary) |
 | Financial Data | yfinance (Yahoo Finance) |
 | ORM | SQLAlchemy 2.x (async) + Alembic |
 | Database | PostgreSQL 16 (pgvector) + PostgreSQL 18 (Apache AGE) |
@@ -97,7 +97,8 @@ Celery Beat (6 AM) → Celery Worker → LangGraph Pipeline → PostgreSQL + MAG
 | `DATABASE_URL` | App runtime (finagent_app role) |
 | `MIGRATION_DATABASE_URL` | Alembic migrations (superuser) |
 | `REDIS_URL` | Celery broker + SSE pub/sub |
-| `TAVILY_API_KEY` | MacroAgent, CompanyAgent |
+| `TAVILY_API_KEY` | MacroAgent, CompanyAgent (retained, not wired as primary) |
+| `TINYSEARCH_API_KEY` | MacroAgent, CompanyAgent — TinySearch primary search (issue #200) |
 | `NVIDIA_API_KEY` | All agents (via app/services/llm.py) |
 | `NVIDIA_MODEL` | Primary model (default: openai/gpt-oss-20b) |
 | `NVIDIA_FALLBACK_MODEL` | Fallback model |

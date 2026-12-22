@@ -9,7 +9,7 @@ from app.utils.flags import Severity
 
 @pytest.mark.asyncio
 async def test_macro_agent_no_key():
-    with patch("app.agents.macro.settings.TAVILY_API_KEY", ""):
+    with patch("app.agents.macro.settings.TINYSEARCH_API_KEY", ""):
         state = create_initial_state(
             manager_id=1, company_tickers=["PETR4"],
             pipeline_run_id="run", morning_note_id="note"
@@ -18,6 +18,6 @@ async def test_macro_agent_no_key():
 
     assert result["macro_context"]["global"] is None
     assert any(
-        f.source == "tavily" and f.severity == Severity.FATAL
+        f.source == "tinysearch" and f.severity == Severity.FATAL
         for f in result["flags"]
     )

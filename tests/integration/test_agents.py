@@ -5,10 +5,10 @@ import pytest
 from app.agents.company import company_agent_node
 from app.agents.macro import macro_agent_node
 from app.agents.quant import quant_agent_node
-from app.graph.state import create_initial_state
-from app.services.tavily import TavilyResult
+from app.graph.state import DataFlag, create_initial_state
+from app.services.tinysearch import TinySearchResult
 from app.services.yfinance import YfinanceResult
-from app.utils.flags import DataFlag, Severity
+from app.utils.flags import Severity
 
 
 def make_state():
@@ -40,18 +40,20 @@ async def test_pipeline_all_agents_fail_shares_state():
             if k not in ("flags", "data_freshness"):
                 state[k] = v
 
-    err = DataFlag(source="tavily", severity=Severity.WARNING, message="Tavily 500")
-    with patch("app.agents.macro.TavilyService") as M, \
+    err = DataFlag(
+        source="tinysearch", severity=Severity.WARNING, message="TinySearch 500"
+    )
+    with patch("app.agents.macro.TinySearchService") as M, \
          patch("app.agents.macro.summarize", new=AsyncMock(return_value="")):
-        M.return_value.search = AsyncMock(return_value=TavilyResult(articles=[], error=err))
+        M.return_value.search = AsyncMock(return_value=TinySearchResult(articles=[], error=err))
         merge_result(state, await macro_agent_node(state))
     assert state["macro_context"] == {"global": None}
     assert len(state["flags"]) == 1
     assert "macro" in state["data_freshness"]
 
-    with patch("app.agents.company.TavilyService") as C, \
+    with patch("app.agents.company.TinySearchService") as C, \
          patch("app.agents.company.summarize", new=AsyncMock(return_value="")):
-        C.return_value.search = AsyncMock(return_value=TavilyResult(articles=[], error=err))
+        C.return_value.search = AsyncMock(return_value=TinySearchResult(articles=[], error=err))
         merge_result(state, await company_agent_node(state))
     assert state["company_events"] == {"PETR4": []}
     assert len(state["flags"]) == 2

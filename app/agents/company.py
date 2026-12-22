@@ -1,19 +1,30 @@
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import settings
 from app.graph.state import AgentState, CompanyEvent
 from app.prompts.company import COMPANY_PROMPTS
 from app.services.llm import summarize
 from app.services.sse import sse_service
-from app.services.tavily import TavilyConfigError, TavilyService
+from app.services.tinysearch import TinySearchConfigError, TinySearchService
 from app.utils.flags import DataFlag, Severity
 
 logger = logging.getLogger(__name__)
 
+_COMPANY_NAMES = {
+    "PETR4": "Petrobras",
+    "VALE3": "Vale",
+    "ITUB4": "Itaú",
+}
+
+
+def company_name(ticker: str) -> str:
+    """Return the enriched company name for a ticker (spike-aligned query)."""
+    return _COMPANY_NAMES.get(ticker, ticker)
+
 
 async def company_agent_node(state: AgentState) -> dict:
-    """Pull company news via TavilyService for ticker in state, extract
+    """Pull company news via TinySearchService for ticker in state, extract
     CompanyEvents via NVIDIA NIM, and update AgentState in-place.
     Failures append a DataFlag and return - never raises.
     """
@@ -40,11 +51,11 @@ async def company_agent_node(state: AgentState) -> dict:
     ticker = state["current_ticker"]
 
     try:
-        tavily = TavilyService(api_key=settings.TAVILY_API_KEY)
-    except TavilyConfigError as exc:
+        tinysearch = TinySearchService(api_key=settings.TINYSEARCH_API_KEY)
+    except TinySearchConfigError as exc:
         new_flags.append(
             DataFlag(
-                source="tavily",
+                source="tinysearch",
                 severity=Severity.FATAL,
                 message=str(exc)
             )
@@ -65,14 +76,18 @@ async def company_agent_node(state: AgentState) -> dict:
             "flags": new_flags,
             "confidence_scores": {ticker: confidence}
         }
-    result = await tavily.search(
-        query=f"{ticker} news Brazil",
+    after_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
+    result = await tinysearch.search(
+        query=f"{company_name(ticker)} {ticker}",
         include_domains=[
-            "cvm.gov.br",
+            "exame.com",
             "infomoney.com.br",
-            "globo.com/valor-economico"
+            "moneytimes.com.br",
+            "seudinheiro.com",
+            "braziljournal.com",
+            "cnnbrasil.com.br",
         ],
-        max_results=10
+        after_date=after_date
     )
     if result.error:
         new_flags.append(result.error)
@@ -98,10 +113,20 @@ async def company_agent_node(state: AgentState) -> dict:
         top = result.articles[0]
         raw_text = f"{top.title or ''}\n\n{top.content or ''}\n{top.url or ''}"
 
-        summary = await summarize(
-            system=COMPANY_PROMPTS.system,
-            user=COMPANY_PROMPTS.build_user_prompt(raw_text=raw_text)
-        )
+        try:
+            summary = await summarize(
+                system=COMPANY_PROMPTS.system,
+                user=COMPANY_PROMPTS.build_user_prompt(raw_text=raw_text)
+            )
+        except Exception as exc:
+            new_flags.append(
+                DataFlag(
+                    source="nvidia_nim",
+                    severity=Severity.WARNING,
+                    message=f"Summarization raised {exc.__class__.__name__}; using raw content"
+                )
+            )
+            summary = top.content or ""
 
         if summary is None:
             new_flags.append(

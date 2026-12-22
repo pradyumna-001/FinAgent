@@ -1,4 +1,4 @@
-"""Stub tests covering the agent-side propagation of TavilyService errors
+"""Stub tests covering the agent-side propagation of TinySearchService errors
 that originate from bad response shapes (the contract handoff from the
 old inline parse-block guard to the new service-level guard).
 """
@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.company import company_agent_node
-from app.graph.state import create_initial_state
-from app.services.tavily import TavilyResult
-from app.utils.flags import DataFlag, Severity
+from app.graph.state import DataFlag, create_initial_state
+from app.services.tinysearch import TinySearchResult
+from app.utils.flags import Severity
 
 
 def make_state():
@@ -30,13 +30,13 @@ async def test_company_agent_propagates_service_fatal_for_null_fields():
     company_events to empty, and return early.
     """
     error = DataFlag(
-        source="tavily",
+        source="tinysearch",
         severity=Severity.FATAL,
-        message="Tavily returned articles with null title/content for query 'PETR4 news Brazil' - schema may have changed",
+        message="TinySearch returned articles with null title/content for query 'PETR4 news Brazil' - schema may have changed",
     )
-    result = TavilyResult(articles=[], error=error)
+    result = TinySearchResult(articles=[], error=error)
 
-    with patch("app.agents.company.TavilyService") as MockService:
+    with patch("app.agents.company.TinySearchService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         state = make_state()
         res = await company_agent_node(state)
@@ -45,6 +45,6 @@ async def test_company_agent_propagates_service_fatal_for_null_fields():
     assert len(res["flags"]) == 1
     flag = res["flags"][0]
     assert isinstance(flag, DataFlag)
-    assert flag.source == "tavily"
+    assert flag.source == "tinysearch"
     assert flag.severity == Severity.FATAL
     assert "PETR4 news Brazil" in flag.message
