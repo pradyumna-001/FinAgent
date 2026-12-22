@@ -219,3 +219,48 @@ async def test_rls_recommendations_jsonb_isolated(
             await conn.fetchval("SELECT recommendations FROM morning_notes LIMIT 1")
     finally:
         await conn.close()
+
+
+@pytest.mark.serial
+async def test_current_manager_id_helper(finagent_app_role: str) -> None:
+    """app.current_manager_id() (#50) mirrors the inline cast it replaced."""
+    conn = await _connect_as_role(finagent_app_role)
+    try:
+        await _set_manager_id(conn, "2")
+        assert await conn.fetchval("SELECT app.current_manager_id()") == 2
+
+        await _set_manager_id(conn, "3")
+        assert await conn.fetchval("SELECT app.current_manager_id()") == 3
+
+        # Unset GUC keeps the deny-via-cast-error behavior of the inline cast
+        await _set_manager_id(conn, None)
+        with pytest.raises(asyncpg.exceptions.InvalidTextRepresentationError):
+            await conn.fetchval("SELECT app.current_manager_id()")
+
+        await _set_manager_id(conn, "banana")
+        with pytest.raises(asyncpg.exceptions.InvalidTextRepresentationError):
+            await conn.fetchval("SELECT app.current_manager_id()")
+    finally:
+        await conn.close()
+
+
+@pytest.mark.serial
+async def test_policies_use_current_manager_id_helper(finagent_app_role: str) -> None:
+    """Every manager-isolation policy calls the helper, none inlines the cast."""
+    conn = await _connect_as_role(finagent_app_role)
+    try:
+        rows = await conn.fetch(
+            "SELECT policyname, qual, with_check FROM pg_policies "
+            "WHERE schemaname = 'public' AND policyname IN ("
+            "'morning_notes_manager_isolation', 'portfolios_manager_isolation', "
+            "'portfolio_holdings_via_portfolio', 'recommendations_via_morning_note', "
+            "'feedbacks_manager_isolation', 'managers_manager_isolation')"
+        )
+        assert len(rows) == 6
+        for row in rows:
+            for expr in (row["qual"], row["with_check"]):
+                assert expr is not None
+                assert "current_manager_id" in expr, row["policyname"]
+                assert "current_setting" not in expr, row["policyname"]
+    finally:
+        await conn.close()

@@ -3,7 +3,8 @@ from unittest.mock import patch
 import pytest
 
 from app.agents.macro import macro_agent_node
-from app.graph.state import Severity, create_initial_state
+from app.graph.state import create_initial_state
+from app.utils.flags import Severity
 
 
 @pytest.mark.asyncio

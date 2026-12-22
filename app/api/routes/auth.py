@@ -41,7 +41,8 @@ async def login(
         manager = {
             "id": manager.id,
             "name": manager.name,
-            "email": manager.email
+            "email": manager.email,
+            "is_admin": manager.is_admin
         }
     )
 
@@ -51,5 +52,6 @@ async def me(current_manager: Annotated[Manager, Depends(get_current_manager)]) 
     return {
         "id": current_manager.id,
         "name": current_manager.name,
-        "email": current_manager.email
+        "email": current_manager.email,
+        "is_admin": current_manager.is_admin
     }
