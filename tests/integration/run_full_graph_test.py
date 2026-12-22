@@ -219,9 +219,9 @@ async def run_full_graph_test():
 
     # Mock external services
     print("\n3. Mocking external services...")
-    with patch("app.agents.macro.TavilyService") as MockTavily, \
+    with patch("app.agents.macro.TinySearchService") as MockTavily, \
          patch("app.agents.macro.summarize", new=AsyncMock(return_value="Macro summary: Selic at 13.75%, IBOV up 2%")), \
-         patch("app.agents.company.TavilyService") as MockCompanyTavily, \
+         patch("app.agents.company.TinySearchService") as MockCompanyTavily, \
          patch("app.agents.company.summarize", new=AsyncMock(return_value="Company news summary")), \
          patch("app.agents.quant.YfinanceService") as MockYfinance, \
          patch("app.agents.risk.summarize", new=AsyncMock(return_value='[{"probability": 0.6, "impact": "medium", "description": "Concentration risk in Energy", "severity": "warning"}]')), \
@@ -346,9 +346,9 @@ async def run_single_ticker_test():
 
     # Mock external services
     print("\n2. Mocking external services...")
-    with patch("app.agents.macro.TavilyService") as MockTavily, \
+    with patch("app.agents.macro.TinySearchService") as MockTavily, \
          patch("app.agents.macro.summarize", new=AsyncMock(return_value="Macro summary")), \
-         patch("app.agents.company.TavilyService") as MockCompanyTavily, \
+         patch("app.agents.company.TinySearchService") as MockCompanyTavily, \
          patch("app.agents.company.summarize", new=AsyncMock(return_value="Company summary")), \
          patch("app.agents.quant.YfinanceService") as MockYfinance, \
          patch("app.agents.risk.summarize", new=AsyncMock(return_value='[{"probability": 0.5, "impact": "medium", "description": "Risk", "severity": "info"}]')), \

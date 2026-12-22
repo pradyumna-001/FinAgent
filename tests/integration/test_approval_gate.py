@@ -20,10 +20,10 @@ EDITOR_JSON = json.dumps({
 })
 
 
-def _tavily_ok():
-    from app.services.tavily import TavilyArticle, TavilyResult
-    return TavilyResult(
-        articles=[TavilyArticle(
+def _tinysearch_ok():
+    from app.services.tinysearch import TinySearchArticle, TinySearchResult
+    return TinySearchResult(
+        articles=[TinySearchArticle(
             title="Title",
             content="Body text.",
             url="https://example.test",
@@ -120,8 +120,8 @@ async def test_run_to_interrupt_parks_and_persists(approval_gate_graph, migrated
         await conn.close()
 
     with (
-        patch("app.agents.macro.TavilyService") as MacroT,
-        patch("app.agents.company.TavilyService") as CompT,
+        patch("app.agents.macro.TinySearchService") as MacroT,
+        patch("app.agents.company.TinySearchService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -129,8 +129,8 @@ async def test_run_to_interrupt_parks_and_persists(approval_gate_graph, migrated
         patch("app.agents.editor.summarize_nemotron", new=AsyncMock(return_value=EDITOR_JSON)),
         patch("app.agents.send.build_telegram_channel") as fake_channel,
     ):
-        MacroT.return_value.search = AsyncMock(return_value=_tavily_ok())
-        CompT.return_value.search = AsyncMock(return_value=_tavily_ok())
+        MacroT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
+        CompT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
         Yf.return_value.search = AsyncMock(return_value=_quant_ok())
         fake_channel.return_value = MagicMock()
         fake_channel.return_value.send_note = AsyncMock()
@@ -205,8 +205,8 @@ async def test_resume_persists_decision(approval_gate_graph, migrated_db_url):
         await conn.close()
 
     with (
-        patch("app.agents.macro.TavilyService") as MacroT,
-        patch("app.agents.company.TavilyService") as CompT,
+        patch("app.agents.macro.TinySearchService") as MacroT,
+        patch("app.agents.company.TinySearchService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -214,8 +214,8 @@ async def test_resume_persists_decision(approval_gate_graph, migrated_db_url):
         patch("app.agents.editor.summarize_nemotron", new=AsyncMock(return_value=EDITOR_JSON)),
         patch("app.agents.send.build_telegram_channel") as fake_channel,
     ):
-        MacroT.return_value.search = AsyncMock(return_value=_tavily_ok())
-        CompT.return_value.search = AsyncMock(return_value=_tavily_ok())
+        MacroT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
+        CompT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
         Yf.return_value.search = AsyncMock(return_value=_quant_ok())
         fake_channel.return_value = MagicMock()
         fake_channel.return_value.send_note = AsyncMock()
@@ -304,8 +304,8 @@ async def test_replay_is_exactly_once(approval_gate_graph, migrated_db_url):
         await conn.close()
 
     with (
-        patch("app.agents.macro.TavilyService") as MacroT,
-        patch("app.agents.company.TavilyService") as CompT,
+        patch("app.agents.macro.TinySearchService") as MacroT,
+        patch("app.agents.company.TinySearchService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -313,8 +313,8 @@ async def test_replay_is_exactly_once(approval_gate_graph, migrated_db_url):
         patch("app.agents.editor.summarize_nemotron", new=AsyncMock(return_value=EDITOR_JSON)),
         patch("app.agents.send.build_telegram_channel") as fake_channel,
     ):
-        MacroT.return_value.search = AsyncMock(return_value=_tavily_ok())
-        CompT.return_value.search = AsyncMock(return_value=_tavily_ok())
+        MacroT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
+        CompT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
         Yf.return_value.search = AsyncMock(return_value=_quant_ok())
         fake_channel.return_value = MagicMock()
         fake_channel.return_value.send_note = AsyncMock()
@@ -395,8 +395,8 @@ async def test_ghost_resume(approval_gate_graph, migrated_db_url):
         await conn.close()
 
     with (
-        patch("app.agents.macro.TavilyService") as MacroT,
-        patch("app.agents.company.TavilyService") as CompT,
+        patch("app.agents.macro.TinySearchService") as MacroT,
+        patch("app.agents.company.TinySearchService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -404,8 +404,8 @@ async def test_ghost_resume(approval_gate_graph, migrated_db_url):
         patch("app.agents.editor.summarize_nemotron", new=AsyncMock(return_value=EDITOR_JSON)),
         patch("app.agents.send.build_telegram_channel") as fake_channel,
     ):
-        MacroT.return_value.search = AsyncMock(return_value=_tavily_ok())
-        CompT.return_value.search = AsyncMock(return_value=_tavily_ok())
+        MacroT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
+        CompT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
         Yf.return_value.search = AsyncMock(return_value=_quant_ok())
         fake_channel.return_value = MagicMock()
         fake_channel.return_value.send_note = AsyncMock()
@@ -484,8 +484,8 @@ async def test_finalize_sets_completed_on_approval(approval_gate_graph, migrated
         await conn.close()
 
     with (
-        patch("app.agents.macro.TavilyService") as MacroT,
-        patch("app.agents.company.TavilyService") as CompT,
+        patch("app.agents.macro.TinySearchService") as MacroT,
+        patch("app.agents.company.TinySearchService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -493,8 +493,8 @@ async def test_finalize_sets_completed_on_approval(approval_gate_graph, migrated
         patch("app.agents.editor.summarize_nemotron", new=AsyncMock(return_value=EDITOR_JSON)),
         patch("app.agents.send.build_telegram_channel") as fake_channel,
     ):
-        MacroT.return_value.search = AsyncMock(return_value=_tavily_ok())
-        CompT.return_value.search = AsyncMock(return_value=_tavily_ok())
+        MacroT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
+        CompT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
         Yf.return_value.search = AsyncMock(return_value=_quant_ok())
         fake_channel.return_value = MagicMock()
         fake_channel.return_value.send_note = AsyncMock()
@@ -575,8 +575,8 @@ async def test_finalize_keeps_pending_on_rejection(approval_gate_graph, migrated
         await conn.close()
 
     with (
-        patch("app.agents.macro.TavilyService") as MacroT,
-        patch("app.agents.company.TavilyService") as CompT,
+        patch("app.agents.macro.TinySearchService") as MacroT,
+        patch("app.agents.company.TinySearchService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -584,8 +584,8 @@ async def test_finalize_keeps_pending_on_rejection(approval_gate_graph, migrated
         patch("app.agents.editor.summarize_nemotron", new=AsyncMock(return_value=EDITOR_JSON)),
         patch("app.agents.send.build_telegram_channel") as fake_channel,
     ):
-        MacroT.return_value.search = AsyncMock(return_value=_tavily_ok())
-        CompT.return_value.search = AsyncMock(return_value=_tavily_ok())
+        MacroT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
+        CompT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
         Yf.return_value.search = AsyncMock(return_value=_quant_ok())
         fake_channel.return_value = MagicMock()
         fake_channel.return_value.send_note = AsyncMock()

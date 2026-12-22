@@ -1,8 +1,8 @@
 from app.utils.flags import DataFlag
 
 SECTION_SOURCE_MAP: dict[str, list[str]] = {
-    "macro": ["tavily"],
-    "company": ["tavily"],
+    "macro": ["tavily", "tinysearch"],
+    "company": ["tavily", "tinysearch"],
     "quant": ["yfinance"],
     "risk": ["risk_parse"],
 }

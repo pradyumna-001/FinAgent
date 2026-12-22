@@ -28,13 +28,13 @@ from app.graph.state import (  # noqa: E402
     create_initial_state,
 )
 from app.services.sse import sse_service  # noqa: E402
-from app.services.tavily import TavilyArticle, TavilyResult  # noqa: E402
+from app.services.tinysearch import TinySearchArticle, TinySearchResult  # noqa: E402
 from app.services.yfinance import QuoteMetrics, YfinanceResult  # noqa: E402
 
 
-def _tavily_ok():
-    return TavilyResult(
-        articles=[TavilyArticle(
+def _tinysearch_ok():
+    return TinySearchResult(
+        articles=[TinySearchArticle(
             title="Test Article",
             content="Test content",
             url="https://example.test"
@@ -79,16 +79,16 @@ def validated_node(node_fn, name: str):
 def patched_services():
     """Patch external services (Tavily, Yfinance, LLM summarizers)."""
     with (
-        patch("app.agents.macro.TavilyService") as MacroT,
-        patch("app.agents.company.TavilyService") as CompT,
+        patch("app.agents.macro.TinySearchService") as MacroT,
+        patch("app.agents.company.TinySearchService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
         patch("app.agents.risk.summarize", new=AsyncMock(return_value=RISK_JSON)),
         patch("app.agents.editor.summarize_nemotron", new=AsyncMock(return_value=EDITOR_JSON)),
     ):
-        MacroT.return_value.search = AsyncMock(return_value=_tavily_ok())
-        CompT.return_value.search = AsyncMock(return_value=_tavily_ok())
+        MacroT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
+        CompT.return_value.search = AsyncMock(return_value=_tinysearch_ok())
         Yf.return_value.search = AsyncMock(return_value=_quant_ok())
         yield
 
