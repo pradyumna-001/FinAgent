@@ -19,7 +19,6 @@ from app.core.context import (
 )
 from app.db.models import CostLedger, ModelPricing
 from app.services import cost as cost_module
-from app.services import llm as llm_module
 from app.services.cost import compute_cost, record_cost_line, record_llm_call
 from app.services.llm import summarize, summarize_nemotron
 
@@ -108,7 +107,7 @@ def _reset_context(tokens):
 @pytest.mark.asyncio
 async def test_compute_cost_known_price_and_usage():
     mock_class, session = _fake_session_class(pricing=_fake_pricing())
-    with patch.object(llm_module, "SessionLocal", mock_class):
+    with patch.object(cost_module, "SessionLocal", mock_class):
         cost = await compute_cost(
             session, "nvidia_nim", "openai/gpt-oss-20b", 100, 50
         )
@@ -119,7 +118,7 @@ async def test_compute_cost_known_price_and_usage():
 @pytest.mark.asyncio
 async def test_compute_cost_unknown_when_no_price_card():
     mock_class, session = _fake_session_class(pricing=None)
-    with patch.object(llm_module, "SessionLocal", mock_class):
+    with patch.object(cost_module, "SessionLocal", mock_class):
         cost = await compute_cost(
             session, "nvidia_nim", "unknown-model", 100, 50
         )
@@ -129,7 +128,7 @@ async def test_compute_cost_unknown_when_no_price_card():
 @pytest.mark.asyncio
 async def test_compute_cost_unknown_when_no_usage():
     mock_class, session = _fake_session_class(pricing=_fake_pricing())
-    with patch.object(llm_module, "SessionLocal", mock_class):
+    with patch.object(cost_module, "SessionLocal", mock_class):
         cost = await compute_cost(
             session, "nvidia_nim", "openai/gpt-oss-20b", None, None
         )
@@ -139,7 +138,7 @@ async def test_compute_cost_unknown_when_no_usage():
 @pytest.mark.asyncio
 async def test_record_llm_call_captures_ledger_line():
     mock_class, session = _fake_session_class()
-    with patch.object(llm_module, "SessionLocal", mock_class):
+    with patch.object(cost_module, "SessionLocal", mock_class):
         await record_llm_call(
             session,
             pipeline_run_id="run-1",
@@ -179,7 +178,7 @@ async def test_summarize_happy_path_records_success_ledger_and_returns_content()
     tokens = _set_context(run="run-sum", note="note-sum", ticker="VALE3",
                           agent="company")
     try:
-        with patch.object(llm_module, "SessionLocal", mock_class), \
+        with patch.object(cost_module, "SessionLocal", mock_class), \
              patch("app.services.llm.client.chat.completions.create",
                    new=AsyncMock(return_value=_fake_llm_response())):
             content = await summarize(system="system prompt", user="user prompt")
@@ -209,7 +208,7 @@ async def test_summarize_missing_usage_records_cost_none_unknown():
     tokens = _set_context(run="run-no-usage", note="note-no-usage",
                           ticker="ITUB4", agent="editor")
     try:
-        with patch.object(llm_module, "SessionLocal", mock_class), \
+        with patch.object(cost_module, "SessionLocal", mock_class), \
              patch("app.services.llm.client.chat.completions.create",
                    new=AsyncMock(return_value=_fake_llm_response(
                        prompt_tokens=None, completion_tokens=None))):
@@ -233,7 +232,7 @@ async def test_summarize_primary_infra_error_records_error_then_fallback_succeed
                                   prompt_tokens=30, completion_tokens=20,
                                   request_id="req-fb")
     try:
-        with patch.object(llm_module, "SessionLocal", mock_class), \
+        with patch.object(cost_module, "SessionLocal", mock_class), \
              patch("app.services.llm.client.chat.completions.create",
                    new=AsyncMock(side_effect=[
                        APITimeoutError("primary timed out"), fallback
@@ -267,7 +266,7 @@ async def test_summarize_nemotron_records_ledger_line():
     tokens = _set_context(run="run-nem", note="note-nem",
                           ticker="VALE3", agent="editor")
     try:
-        with patch.object(llm_module, "SessionLocal", mock_class), \
+        with patch.object(cost_module, "SessionLocal", mock_class), \
              patch("app.services.llm.client.chat.completions.create",
                    new=AsyncMock(return_value=_fake_llm_response(
                        prompt_tokens=200, completion_tokens=80))):
@@ -293,7 +292,7 @@ async def test_per_ticker_summability():
         tokens = _set_context(run="run-slice", note="note-slice",
                               ticker=ticker, agent="company")
         try:
-            with patch.object(llm_module, "SessionLocal", mock_class), \
+            with patch.object(cost_module, "SessionLocal", mock_class), \
                  patch("app.services.llm.client.chat.completions.create",
                        new=AsyncMock(return_value=_fake_llm_response())):
                 await summarize(system="s", user="u")
