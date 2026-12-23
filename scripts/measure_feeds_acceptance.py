@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.services.feeds import FeedsService  # noqa: E402
 
-TODAY = date(2026, 12, 22)
+TODAY = date.today()
 
 
 async def measure():

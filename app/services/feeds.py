@@ -227,29 +227,88 @@ def _parse_wp_json_items(json_text: str, site: str) -> list[dict]:
     return items
 
 
-def _parse_sitemap_urls(xml_text: str, site: str) -> list[dict]:
-    """Parse a sitemap XML into a list of url dicts (title/date/publisher unknown).
+async def _parse_sitemap_urls(xml_text: str, site: str) -> list[dict]:
+    """Parse a sitemap XML into a list of url dicts.
 
-    Used as fallback when a site's feed is thin. Items carry only ``url`` and
-    ``site``; full text is fetched later for matched hits.
+    Handles both sitemap indexes (recurses into child sitemaps) and urlsets.
+    For urlset entries, derives ``date`` from ``lastmod`` and ``title`` from
+    the URL path so items enter matching. Items with no parseable date are
+    still kept (they carry a URL); they simply don't pass the ``after_date``
+    SQL filter.
     """
     items: list[dict] = []
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError:
         return items
-    # Sitemap index: <sitemap><loc>...</loc></sitemap>
+    # Sitemap index: recurse into child sitemaps instead of storing them.
     sitemaps = root.findall(".//{*}sitemap/{*}loc")
     if sitemaps:
         for loc in sitemaps[:20]:
-            if loc.text:
-                items.append({"url": loc.text.strip(), "site": site})
+            child_url = loc.text.strip() if loc.text else None
+            if not child_url:
+                continue
+            try:
+                async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                    resp = await client.get(child_url, headers=_HEADERS)
+                    resp.raise_for_status()
+                    items.extend(_parse_urlset_items(resp.text, site))
+            except Exception as exc:
+                logger.warning(
+                    "feeds sitemap child fetch error url=%s: %s", child_url, exc
+                )
         return items
-    # Urlset: <url><loc>...</loc></url>
-    for url_el in root.findall(".//{*}url/{*}loc"):
-        if url_el.text:
-            items.append({"url": url_el.text.strip(), "site": site})
+    # Urlset: parse entries with date from lastmod and title from URL.
+    return _parse_urlset_items(xml_text, site)
+
+
+def _parse_urlset_items(xml_text: str, site: str) -> list[dict]:
+    """Parse a sitemap urlset into item dicts (date from lastmod, title from URL)."""
+    items: list[dict] = []
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return items
+    for url_el in root.findall(".//{*}url"):
+        loc = url_el.find("{*}loc")
+        lastmod = url_el.find("{*}lastmod")
+        url = loc.text.strip() if loc is not None and loc.text else None
+        if not url:
+            continue
+        date_iso = None
+        if lastmod is not None and lastmod.text:
+            parsed = _parse_date(lastmod.text.strip())
+            date_iso = parsed.isoformat() if parsed else None
+        items.append(
+            {
+                "url": url,
+                "title": _title_from_url(url),
+                "content": None,
+                "date": date_iso,
+                "publisher": site,
+                "site": site,
+            }
+        )
     return items
+
+
+def _title_from_url(url: str | None) -> str | None:
+    """Derive a human-readable title from a URL path.
+
+    Takes the last path segment, replaces hyphens/underscores with spaces,
+    and title-cases each word.
+    """
+    if not url:
+        return None
+    from urllib.parse import urlparse
+
+    path = urlparse(url).path
+    segment = path.rstrip("/").split("/")[-1]
+    if not segment or segment in ("index.html", "index.php"):
+        return None
+    title = segment.replace("-", " ").replace("_", " ")
+    title = " ".join(w.capitalize() for w in title.split())
+    return title or None
 
 
 def _word_match(haystack: str, terms: list[str]) -> bool:
@@ -363,6 +422,7 @@ class FeedsService:
     def _upsert_items(self, items: list[dict]) -> int:
         """Insert or replace feed items. Returns number of rows written."""
         now = datetime.now().isoformat()
+        written = 0
         with self._connect() as conn:
             for item in items:
                 if not item.get("url"):
@@ -392,20 +452,22 @@ class FeedsService:
                         "fetched_at": now,
                     },
                 )
+                written += 1
             conn.commit()
-        return len(items)
+        return written
 
     def _load_items(
         self,
         after_date: str | None = None,
-        limit: int = 10,
+        window: int = 500,
     ) -> list[dict]:
-        """Load stored feed items, newest by publication date first.
+        """Load a window of stored feed items, newest by publication date first.
 
+        The ``window`` (default 500) is the load size, not the result limit.
         Dates are stored in ISO format (normalized on upsert), so the
         ``after_date`` filter is pushed into SQL. Items are ordered by
         publication date (not fetched_at) so search surfaces the most recent
-        news first.
+        news first. The caller applies ``limit`` to the matched subset.
         """
         after_iso = None
         if after_date:
@@ -421,7 +483,7 @@ class FeedsService:
                     ORDER BY date DESC, fetched_at DESC
                     LIMIT ?
                     """,
-                    (after_iso, limit),
+                    (after_iso, window),
                 ).fetchall()
             else:
                 rows = conn.execute(
@@ -432,7 +494,7 @@ class FeedsService:
                     ORDER BY date DESC, fetched_at DESC
                     LIMIT ?
                     """,
-                    (limit,),
+                    (window,),
                 ).fetchall()
         return [dict(r) for r in rows]
 
@@ -494,7 +556,7 @@ class FeedsService:
             if "wp-json" in feed_url:
                 return _parse_wp_json_items(text, site), None
             if "sitemap" in feed_url:
-                return _parse_sitemap_urls(text, site), None
+                return await _parse_sitemap_urls(text, site), None
             return _parse_rss_items(text, site), None
         except Exception as exc:
             latency_ms = int((time.monotonic() - start) * 1000)
@@ -544,10 +606,12 @@ class FeedsService:
         """True if the item matches the query (ticker or free text).
 
         Matching uses whole-word boundaries so a query like ``vale`` does not
-        match ``vale-transporte`` or ``equivalente``. A free-text query matches
-        only the query term itself (whole word) or tickers explicitly named in
-        the query (whole word) — it does not match *any* configured ticker.
-        A direct ticker query also matches that ticker's company keywords.
+        match ``vale-transporte`` or ``equivalente``. A free-text query is
+        tokenized into significant terms (alphanumeric words of length >= 3)
+        and matches if ANY term appears as a whole word — so a macro query
+        like ``"notícias macro economia Brasil"`` matches items containing
+        ``macro`` or ``economia`` or ``brasil``. A direct ticker query also
+        matches that ticker's company keywords.
         """
         haystack = " ".join(
             [
@@ -572,10 +636,11 @@ class FeedsService:
                     return True
             return False
 
-        # Free-text query: match the query term itself (whole word), or any
-        # ticker explicitly named in the query (whole word), or the company
-        # keywords of those named tickers.
-        if _word_match(haystack, [q.lower()]):
+        # Free-text query: tokenize into significant terms and match if ANY
+        # term appears as a whole word. Also match tickers explicitly named
+        # in the query (whole word) and their company keywords.
+        terms = _tokenize_query(q)
+        if _word_match(haystack, terms):
             return True
         named = _extract_tickers_from_query(q, self.tickers)
         if _word_match(haystack_upper, named):
@@ -585,7 +650,6 @@ class FeedsService:
                 if _word_match(haystack, [kw.lower()]):
                     return True
         return False
-
     # ---------------------------------------------------------------- poll
 
     async def _poll_site(self, site: str) -> tuple[list[dict], list[DataFlag], list[DataFlag]]:
@@ -713,12 +777,15 @@ class FeedsService:
     ) -> FeedsResult:
         """Match stored feed items against ``query`` (ticker or free text).
 
-        Queries SQLite for locally stored items (newest by publication date,
-        limited to ``limit``), matches tickers/company names locally with whole-
-        word boundaries, and fetches full text only for matched hits (skipped
-        for Cloudflare-blocked sites). Full-text fetches are bounded by a
-        semaphore and a collective deadline; per-article text is capped at
-        ``full_text_char_cap`` characters with a ``[truncated]`` marker.
+        Loads a window of the most recent items (default 500) regardless of
+        topic, matches tickers/company names locally with whole-word
+        boundaries, and applies ``limit`` to the *matched* subset — so a query
+        for a ticker that appears deeper in the DB still returns matches even
+        when none of the 10 newest items mention it. Full text is fetched only
+        for matched hits (skipped for Cloudflare-blocked sites). Full-text
+        fetches are bounded by a semaphore and a collective deadline;
+        per-article text is capped at ``full_text_char_cap`` characters with a
+        ``[truncated]`` marker.
 
         Never raises for transport/API errors. When feeds are disabled,
         returns a distinguishing flag so D2-A callers can tell "disabled" from
@@ -735,7 +802,7 @@ class FeedsService:
 
         try:
             rows = await asyncio.to_thread(
-                self._load_items, after_date=after_date, limit=limit
+                self._load_items, after_date=after_date
             )
         except Exception as exc:
             error = DataFlag(
@@ -759,6 +826,9 @@ class FeedsService:
             len(matched),
             limit,
         )
+
+        # Apply limit to the matched subset (not the load window).
+        matched = matched[:limit]
 
         # Bounded full-text fetch: semaphore limits concurrency; collective
         # deadline prevents a large match set from blocking search indefinitely.
@@ -811,3 +881,21 @@ class FeedsService:
             )
 
         return FeedsResult(articles=articles, error=None)
+
+
+def _tokenize_query(query: str) -> list[str]:
+    """Tokenize a free-text query into significant whole-word terms.
+
+    Extracts alphanumeric words of length >= 3 (filtering short stop words
+    like ``de``, ``da``, ``em``, ``os``, ``as``, ``a``, ``e``) and normalizes
+    to NFC. Returns lowercased terms.
+    """
+    import unicodedata as _uc
+
+    words = re.findall(r"[A-Za-zÀ-ÿ0-9]+", query)
+    terms: list[str] = []
+    for w in words:
+        w = _uc.normalize("NFC", w).lower()
+        if len(w) >= 3:
+            terms.append(w)
+    return terms

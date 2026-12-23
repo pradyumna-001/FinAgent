@@ -368,6 +368,27 @@ async def test_free_text_matches_named_ticker_and_company_keyword(tmp_path):
     assert result.articles[0].title == "PETR4 petrobras resultado"
 
 
+@pytest.mark.asyncio
+async def test_free_text_tokenizes_macro_query(tmp_path):
+    """Free-text query is tokenized; a macro query matches items with any
+    significant term (e.g. "macro" or "economia" or "brasil")."""
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+    s._upsert_items([
+        {"url": "https://exame.com/a", "title": "PETR4 fecha em alta", "content": "notícias macro economia Brasil", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+        {"url": "https://exame.com/b", "title": "Outra empresa", "content": "sem qualquer relacao", "date": "2026-12-21", "publisher": "Exame", "site": "exame.com"},
+    ])
+    # Macro query: should match item a via "macro"/"economia"/"brasil"
+    result = await s.search("notícias macro economia Brasil")
+    assert result.error is None
+    assert len(result.articles) == 1
+    assert result.articles[0].title == "PETR4 fecha em alta"
+
+    # Short stop words alone should not match anything
+    result = await s.search("de da em os as a e")
+    assert result.error is None
+    assert len(result.articles) == 0
+
+
 # ---------------------------------------------------------------- search bounds
 
 @pytest.mark.asyncio
@@ -399,22 +420,80 @@ async def test_search_limit_param_respected(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_search_limit_applies_to_matched_not_load_window(tmp_path):
+    """Regression: limit applies to matched results, not the load window.
+
+    15 newer non-matching items + 5 older matching items. search("PETR4")
+    must return the 5 matches even though none of the 10 newest items match.
+    """
+    from datetime import date, timedelta
+
+    today = date(2026, 12, 21)
+    s = FeedsService(db_path=str(tmp_path / "feeds.db"))
+
+    # 15 newer non-matching items (recent dates, no PETR4)
+    newer = [
+        {
+            "url": f"https://exame.com/new{n}",
+            "title": f"Notícia geral {n}",
+            "content": "sem relação com petroleiro",
+            "date": (today - timedelta(days=n)).isoformat(),
+            "publisher": "Exame",
+            "site": "exame.com",
+        }
+        for n in range(15)
+    ]
+    # 5 older matching items (older dates, PETR4 in title)
+    older = [
+        {
+            "url": f"https://exame.com/old{n}",
+            "title": f"PETR4 item {n}",
+            "content": "Petrobras",
+            "date": (today - timedelta(days=20 + n)).isoformat(),
+            "publisher": "Exame",
+            "site": "exame.com",
+        }
+        for n in range(5)
+    ]
+    s._upsert_items(newer + older)
+
+    # Default limit=10; all 5 matches should be returned (not 0)
+    result = await s.search("PETR4")
+    assert result.error is None
+    assert len(result.articles) == 5
+    titles = {a.title for a in result.articles}
+    assert titles == {f"PETR4 item {n}" for n in range(5)}
+
+
+@pytest.mark.asyncio
 async def test_search_full_text_char_cap(tmp_path, monkeypatch):
-    """Full text is capped at full_text_char_cap with truncation marker."""
+    """Full text is capped at full_text_char_cap with truncation marker,
+    exercised through real _fetch_full_text with mocked HTTP."""
     s = FeedsService(db_path=str(tmp_path / "feeds.db"))
     s.full_text_char_cap = 50
     s._upsert_items([
         {"url": "https://braziljournal.com/a", "title": "PETR4 sobe", "content": "Petrobras snippet", "date": "2026-12-21", "publisher": "BrazilJournal", "site": "braziljournal.com"},
     ])
 
-    async def fake_full_text(url):
-        text = "A" * 200  # way over the cap
-        if len(text) > s.full_text_char_cap:
-            text = text[: s.full_text_char_cap] + "[truncated]"
-        return text
+    long_text = "A" * 200  # way over the cap
 
-    monkeypatch.setattr(s, "_fetch_full_text", fake_full_text)
-    result = await s.search("PETR4")
+    def _mock_client(response_text, status_code=200):
+        mock_resp = MagicMock()
+        mock_resp.status_code = status_code
+        mock_resp.text = response_text
+        mock_resp.headers = {}
+        mock_resp.raise_for_status = MagicMock()
+        mock_resp.json.return_value = {"error": {"code": str(status_code), "message": "upstream error"}}
+        mock_client = AsyncMock()
+        mock_client.get.return_value = mock_resp
+        mock_client.__aenter__.return_value = mock_client
+        return mock_client
+
+    with patch(
+        "app.services.feeds.httpx.AsyncClient",
+        return_value=_mock_client(long_text),
+    ):
+        result = await s.search("PETR4")
     assert result.error is None
     assert len(result.articles) == 1
     content = result.articles[0].content or ""
