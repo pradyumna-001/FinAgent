@@ -27,6 +27,35 @@ class Settings(BaseSettings):
     TINYSEARCH_BASE_URL: str = Field(
         default="https://api.search.tinyfish.ai", description="TinySearch API base URL"
     )
+    FEEDS_ENABLED: bool = Field(default=True, description="Enable the feeds fallback service")
+    FEEDS_DB_PATH: str = Field(
+        default="data/feeds.db", description="SQLite path for cached feed items"
+    )
+    FEEDS_REQUEST_TIMEOUT_S: float = Field(
+        default=10.0, description="HTTP timeout per feed fetch (seconds)"
+    )
+    FEEDS_POLL_INTERVAL_MINUTES: int = Field(
+        default=60, description="Feed polling interval (minutes)"
+    )
+    FEEDS_SITES: list[str] = Field(
+        default=[
+            "exame.com",
+            "infomoney.com.br",
+            "moneytimes.com.br",
+            "seudinheiro.com",
+            "braziljournal.com",
+            "cnnbrasil.com.br",
+        ],
+        description="Financial sites to poll for feeds",
+    )
+    FEEDS_CLOUDFLARE_BLOCKED: list[str] = Field(
+        default=["exame.com", "moneytimes.com.br", "seudinheiro.com"],
+        description="Sites known to be Cloudflare-blocked; degraded with a flag",
+    )
+    FEEDS_TICKERS: list[str] = Field(
+        default=["PETR4", "VALE3", "ITUB4"],
+        description="Tickers to match against feed items",
+    )
     NVIDIA_BASE_URL: str = Field(default="https://integrate.api.nvidia.com/v1", description="NVIDIA base URL")
     NVIDIA_MODEL: str = Field(default="openai/gpt-oss-20b", description="Primary NVIDIA model")
     NVIDIA_FALLBACK_MODEL: str = Field(default="openai/gpt-oss-20b", description="Fallback model")
