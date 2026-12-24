@@ -9,7 +9,7 @@ from app.graph.state import (
     InvalidStateError,
     create_initial_state,
 )
-from app.services.tinysearch import TinySearchArticle, TinySearchResult
+from app.services.search_chain import SearchArticle, SearchChainResult
 from app.services.yfinance import QuoteMetrics, YfinanceResult
 from app.utils.flags import DataFlag, Severity
 
@@ -64,13 +64,15 @@ def make_state(manager_id: int = 1, ticker: str = "PETR4"):
 
 
 def _tinysearch_ok():
-    return TinySearchResult(
-        articles=[TinySearchArticle(
+    return SearchChainResult(
+        articles=[SearchArticle(
             title="Title",
             content="Body text.",
             url="https://example.test",
         )],
         error=None,
+        source="tinysearch",
+        flags=[],
     )
 
 
@@ -90,8 +92,8 @@ def _quant_ok():
 def patched_services():
     """Patch external services (Tavily, Yfinance, LLM summarizers)."""
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -183,9 +185,10 @@ async def test_confidence_scores_populated(test_graph, patched_services):
 async def test_parallel_execution(test_graph, patched_services):
     from app.utils.flags import DataFlag, Severity
 
-    with patch("app.agents.company.TinySearchService") as CompT:
-        CompT.return_value.search = AsyncMock(return_value=TinySearchResult(
-            articles=[], error=DataFlag(source="tinysearch", severity=Severity.WARNING, message="company fail")
+    with patch("app.agents.company.SearchChainService") as CompT:
+        CompT.return_value.search = AsyncMock(return_value=SearchChainResult(
+            articles=[], source=None, flags=[],
+            error=DataFlag(source="tinysearch", severity=Severity.WARNING, message="company fail")
         ))
         with patch("app.agents.quant.YfinanceService") as Yf:
             from app.services.yfinance import YfinanceResult
@@ -207,9 +210,10 @@ async def test_parallel_execution(test_graph, patched_services):
 
 @pytest.mark.asyncio
 async def test_fail_visible_invariant(test_graph, patched_services):
-    with patch("app.agents.company.TinySearchService") as CompT:
-        CompT.return_value.search = AsyncMock(return_value=TinySearchResult(
-            articles=[], error=DataFlag(source="tinysearch", severity=Severity.WARNING, message="company fail")
+    with patch("app.agents.company.SearchChainService") as CompT:
+        CompT.return_value.search = AsyncMock(return_value=SearchChainResult(
+            articles=[], source=None, flags=[],
+            error=DataFlag(source="tinysearch", severity=Severity.WARNING, message="company fail")
         ))
         result = await test_graph.ainvoke(make_state(), config={"configurable": {"thread_id": THREAD_ID}})
 
