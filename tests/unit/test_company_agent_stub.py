@@ -1,6 +1,7 @@
-"""Stub tests covering the agent-side propagation of TinySearchService errors
-that originate from bad response shapes (the contract handoff from the
-old inline parse-block guard to the new service-level guard).
+"""Stub tests covering the agent-side propagation of search-chain errors
+(issue #202): when no source serves, the agent must propagate the chain
+flags and error (not swallow, not re-validate), set company_events to
+empty, and return early.
 """
 from unittest.mock import AsyncMock, patch
 
@@ -8,7 +9,7 @@ import pytest
 
 from app.agents.company import company_agent_node
 from app.graph.state import DataFlag, create_initial_state
-from app.services.tinysearch import TinySearchResult
+from app.services.search_chain import SearchChainResult
 from app.utils.flags import Severity
 
 
@@ -24,27 +25,31 @@ def make_state():
 
 
 @pytest.mark.asyncio
-async def test_company_agent_propagates_service_fatal_for_null_fields():
-    """Service detects null title/content and returns a FATAL DataFlag.
-    The agent must propagate it (not swallow, not re-validate), set
-    company_events to empty, and return early.
-    """
+async def test_company_agent_propagates_chain_error():
+    flags = [
+        DataFlag(
+            source="tinysearch",
+            severity=Severity.FATAL,
+            message="TinySearch returned articles with null title/content for query 'PETR4 news Brazil' - schema may have changed",
+        )
+    ]
     error = DataFlag(
-        source="tinysearch",
-        severity=Severity.FATAL,
-        message="TinySearch returned articles with null title/content for query 'PETR4 news Brazil' - schema may have changed",
+        source="search_chain",
+        severity=Severity.WARNING,
+        message="search_chain no source served ticker=PETR4 attempts=tinysearch=error,feeds=0,infomoney=0",
     )
-    result = TinySearchResult(articles=[], error=error)
+    result = SearchChainResult(articles=[], source=None, error=error, flags=flags)
 
-    with patch("app.agents.company.TinySearchService") as MockService:
+    with patch("app.agents.company.SearchChainService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         state = make_state()
         res = await company_agent_node(state)
 
     assert res["company_events"]["PETR4"] == []
-    assert len(res["flags"]) == 1
+    assert len(res["flags"]) == 2
     flag = res["flags"][0]
     assert isinstance(flag, DataFlag)
     assert flag.source == "tinysearch"
     assert flag.severity == Severity.FATAL
     assert "PETR4 news Brazil" in flag.message
+    assert res["flags"][1].source == "search_chain"

@@ -1,12 +1,11 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
-from app.core.config import settings
 from app.graph.state import AgentState, CompanyEvent
 from app.prompts.company import COMPANY_PROMPTS
 from app.services.llm import summarize
+from app.services.search_chain import SearchChainService
 from app.services.sse import sse_service
-from app.services.tinysearch import TinySearchConfigError, TinySearchService
 from app.utils.flags import DataFlag, Severity
 
 logger = logging.getLogger(__name__)
@@ -24,7 +23,8 @@ def company_name(ticker: str) -> str:
 
 
 async def company_agent_node(state: AgentState) -> dict:
-    """Pull company news via TinySearchService for ticker in state, extract
+    """Pull company news via the search chain (TinySearch -> feeds ->
+    InfoMoney, issue #202) for ticker in state, extract
     CompanyEvents via NVIDIA NIM, and update AgentState in-place.
     Failures append a DataFlag and return - never raises.
     """
@@ -50,35 +50,12 @@ async def company_agent_node(state: AgentState) -> dict:
 
     ticker = state["current_ticker"]
 
-    try:
-        tinysearch = TinySearchService(api_key=settings.TINYSEARCH_API_KEY)
-    except TinySearchConfigError as exc:
-        new_flags.append(
-            DataFlag(
-                source="tinysearch",
-                severity=Severity.FATAL,
-                message=str(exc)
-            )
-        )
-        confidence = state["confidence_scores"].get("company", 1.0)
-        await sse_service.emit_event(
-            state["pipeline_run_id"],
-            {
-                "event_type": "agent_completed",
-                "agent_name": "company",
-                "confidence_score": confidence,
-                "timestamp": datetime.now(UTC).isoformat()
-            }
-        )
-        return {
-            "company_events": {ticker: []},
-            "data_freshness": {ticker: datetime.now(UTC)},
-            "flags": new_flags,
-            "confidence_scores": {ticker: confidence}
-        }
+    chain = SearchChainService()
     after_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
-    result = await tinysearch.search(
+    result = await chain.search(
         query=f"{company_name(ticker)} {ticker}",
+        ticker=ticker,
+        company_name=company_name(ticker),
         include_domains=[
             "exame.com",
             "infomoney.com.br",
@@ -88,6 +65,13 @@ async def company_agent_node(state: AgentState) -> dict:
             "cnnbrasil.com.br",
         ],
         after_date=after_date
+    )
+    new_flags.extend(result.flags)
+    logger.info(
+        "company_agent_search_source ticker=%s source=%s articles=%d",
+        ticker,
+        result.source,
+        len(result.articles),
     )
     if result.error:
         new_flags.append(result.error)

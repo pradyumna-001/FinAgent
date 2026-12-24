@@ -1,19 +1,19 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
-from app.core.config import settings
 from app.graph.state import AgentState, MacroOutput
 from app.prompts.macro import MACRO_PROMPTS
 from app.services.llm import summarize
+from app.services.search_chain import SearchChainService
 from app.services.sse import sse_service
-from app.services.tinysearch import TinySearchConfigError, TinySearchService
 from app.utils.flags import DataFlag, Severity
 
 logger = logging.getLogger(__name__)
 
 
 async def macro_agent_node(state: AgentState) -> dict:
-    """Pull macro-news via TinySearchService, build a MacroOutput, and update
+    """Pull macro-news via the search chain (TinySearch -> feeds ->
+    InfoMoney, issue #202), build a MacroOutput, and update
     AgentState in-place. Failures append a DataFlag and returns
     with macro_context=None - never raises.
     """
@@ -37,34 +37,11 @@ async def macro_agent_node(state: AgentState) -> dict:
 
     new_flags = []
 
-    try:
-        tinysearch = TinySearchService(api_key=settings.TINYSEARCH_API_KEY)
-    except TinySearchConfigError as exc:
-        new_flags.append(
-            DataFlag(
-                source="tinysearch",
-                severity=Severity.FATAL,
-                message=str(exc)
-            )
-        )
-        confidence = state["confidence_scores"].get("macro", 1.0)
-        await sse_service.emit_event(
-            state["pipeline_run_id"],
-            {
-                "event_type": "agent_completed",
-                "agent_name": "macro",
-                "confidence_score": confidence,
-                "timestamp": datetime.now(UTC).isoformat()
-            }
-        )
-        return {
-            "macro_context": {"global": None},
-            "data_freshness": {"macro": datetime.now(UTC)},
-            "flags": new_flags
-        }
-
+    # Macro has no ticker, so no mention bar: fallback only on
+    # error/empty (min_mentions=1), InfoMoney free-text as last resort.
+    chain = SearchChainService()
     after_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
-    result = await tinysearch.search(
+    result = await chain.search(
         query="notícias macro economia Brasil",
         include_domains=[
             "bcb.gov.br",
@@ -74,7 +51,14 @@ async def macro_agent_node(state: AgentState) -> dict:
             "moneytimes.com.br",
             "braziljournal.com",
         ],
-        after_date=after_date
+        after_date=after_date,
+        min_mentions=1
+    )
+    new_flags.extend(result.flags)
+    logger.info(
+        "macro_agent_search_source source=%s articles=%d",
+        result.source,
+        len(result.articles),
     )
     if result.error:
         confidence = state["confidence_scores"].get("macro", 1.0)
