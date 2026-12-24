@@ -56,6 +56,21 @@ class Settings(BaseSettings):
         default=["PETR4", "VALE3", "ITUB4"],
         description="Tickers to match against feed items",
     )
+    INFOMONEY_ENABLED: bool = Field(
+        default=True, description="Enable the InfoMoney wp-json last-resort search (issue #202)"
+    )
+    INFOMONEY_BASE_URL: str = Field(
+        default="https://www.infomoney.com.br/wp-json/wp/v2/posts",
+        description="InfoMoney WordPress wp-json posts endpoint",
+    )
+    INFOMONEY_REQUEST_TIMEOUT_S: float = Field(
+        default=10.0, description="HTTP timeout per InfoMoney search (seconds)"
+    )
+    SEARCH_CHAIN_MIN_MENTIONS: int = Field(
+        default=3,
+        ge=1,
+        description="Minimum ticker mentions in top 10 for a search-chain source to serve (issue #202)",
+    )
     NVIDIA_BASE_URL: str = Field(default="https://integrate.api.nvidia.com/v1", description="NVIDIA base URL")
     NVIDIA_MODEL: str = Field(default="openai/gpt-oss-20b", description="Primary NVIDIA model")
     NVIDIA_FALLBACK_MODEL: str = Field(default="openai/gpt-oss-20b", description="Fallback model")
