@@ -27,19 +27,21 @@ from app.graph.state import (  # noqa: E402
     InvalidStateError,
     create_initial_state,
 )
+from app.services.search_chain import SearchArticle, SearchChainResult  # noqa: E402
 from app.services.sse import sse_service  # noqa: E402
-from app.services.tinysearch import TinySearchArticle, TinySearchResult  # noqa: E402
 from app.services.yfinance import QuoteMetrics, YfinanceResult  # noqa: E402
 
 
 def _tinysearch_ok():
-    return TinySearchResult(
-        articles=[TinySearchArticle(
+    return SearchChainResult(
+        articles=[SearchArticle(
             title="Test Article",
             content="Test content",
             url="https://example.test"
         )],
-        error=None
+        error=None,
+        source="tinysearch",
+        flags=[],
     )
 
 
@@ -78,8 +80,8 @@ def validated_node(node_fn, name: str):
 def patched_services():
     """Patch external services (Tavily, Yfinance, LLM summarizers)."""
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -349,8 +351,8 @@ async def test_sse_pipeline_failed_on_error(test_graph):
 
     # Mock to make EDITOR fail (summarize_nemotron returns None)
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -454,8 +456,8 @@ async def test_sse_multiple_concurrent_pipelines_isolated():
     """Test that multiple concurrent pipelines have isolated event queues."""
     # Mock for this test
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),

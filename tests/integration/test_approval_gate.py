@@ -21,14 +21,16 @@ EDITOR_JSON = json.dumps({
 
 
 def _tinysearch_ok():
-    from app.services.tinysearch import TinySearchArticle, TinySearchResult
-    return TinySearchResult(
-        articles=[TinySearchArticle(
+    from app.services.search_chain import SearchArticle, SearchChainResult
+    return SearchChainResult(
+        articles=[SearchArticle(
             title="Title",
             content="Body text.",
             url="https://example.test",
         )],
         error=None,
+        source="tinysearch",
+        flags=[],
     )
 
 
@@ -120,8 +122,8 @@ async def test_run_to_interrupt_parks_and_persists(approval_gate_graph, migrated
         await conn.close()
 
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -205,8 +207,8 @@ async def test_resume_persists_decision(approval_gate_graph, migrated_db_url):
         await conn.close()
 
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -304,8 +306,8 @@ async def test_replay_is_exactly_once(approval_gate_graph, migrated_db_url):
         await conn.close()
 
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -395,8 +397,8 @@ async def test_ghost_resume(approval_gate_graph, migrated_db_url):
         await conn.close()
 
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -484,8 +486,8 @@ async def test_finalize_sets_completed_on_approval(approval_gate_graph, migrated
         await conn.close()
 
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
@@ -575,8 +577,8 @@ async def test_finalize_keeps_pending_on_rejection(approval_gate_graph, migrated
         await conn.close()
 
     with (
-        patch("app.agents.macro.TinySearchService") as MacroT,
-        patch("app.agents.company.TinySearchService") as CompT,
+        patch("app.agents.macro.SearchChainService") as MacroT,
+        patch("app.agents.company.SearchChainService") as CompT,
         patch("app.agents.quant.YfinanceService") as Yf,
         patch("app.agents.macro.summarize", new=AsyncMock(return_value="mac")),
         patch("app.agents.company.summarize", new=AsyncMock(return_value="comp")),
