@@ -1,6 +1,7 @@
 import logging
 from datetime import UTC, datetime
 
+from app.core.context import current_agent, current_ticker
 from app.graph.state import AgentState
 from app.prompts.risk import RISK_PROMPTS
 from app.services.llm import summarize
@@ -42,10 +43,16 @@ async def risk_agent_node(state: AgentState) -> dict:
         data_flags=state.get("flags", [])
     )
 
-    raw_text = await summarize(
-        system=RISK_PROMPTS.system,
-        user=user_prompt
-    )
+    token_ticker = current_ticker.set(ticker)
+    token_agent = current_agent.set("risk")
+    try:
+        raw_text = await summarize(
+            system=RISK_PROMPTS.system,
+            user=user_prompt
+        )
+    finally:
+        current_ticker.reset(token_ticker)
+        current_agent.reset(token_agent)
 
     flags, dropped = parse_risk_json(raw_text)
     new_flags = []
