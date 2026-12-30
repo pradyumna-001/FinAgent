@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.config import settings
@@ -109,11 +110,17 @@ class SearchChainService:
         feeds: FeedsService | None = None,
         infomoney: InfoMoneyService | None = None,
         min_mentions: int | None = None,
+        min_dated: int | None = None,
     ) -> None:
         self.min_mentions = (
             min_mentions
             if min_mentions is not None
             else settings.SEARCH_CHAIN_MIN_MENTIONS
+        )
+        self.min_dated = (
+            min_dated
+            if min_dated is not None
+            else settings.SEARCH_CHAIN_MIN_DATED
         )
 
         self._tinysearch: TinySearchService | None = tinysearch
@@ -161,6 +168,31 @@ class SearchChainService:
         return sum(
             1 for a in articles if mentions_terms(a.title, a.content, terms)
         )
+
+    @staticmethod
+    def _count_dated(
+        articles: list[SearchArticle], within_days: int = 30
+    ) -> int:
+        """Count articles whose ``date`` falls within ``within_days`` of now.
+
+        Articles without a parseable date are treated as undated and not
+        counted — a source that can't date its results can't claim freshness.
+        """
+        cut = datetime.now(UTC) - timedelta(days=within_days)
+        count = 0
+        for a in articles:
+            raw = a.date
+            if not raw:
+                continue
+            try:
+                parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            if parsed >= cut:
+                count += 1
+        return count
 
     @staticmethod
     def _mention_first(
@@ -243,8 +275,9 @@ class SearchChainService:
                 else:
                     articles = _to_articles(result.articles, SOURCE_TINYSEARCH, limit)
                     mentions = self._count_mentions(articles, terms, ticker)
-                    attempts.append(f"tinysearch={mentions}")
-                    if mentions >= bar:
+                    dated = self._count_dated(articles)
+                    attempts.append(f"tinysearch={mentions}/{dated}")
+                    if mentions >= bar and dated >= self.min_dated:
                         return self._served(
                             articles, SOURCE_TINYSEARCH, flags, ticker, mentions, bar, terms
                         )

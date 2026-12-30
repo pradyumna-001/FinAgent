@@ -17,13 +17,13 @@ from app.services.tinysearch import (
 from app.utils.flags import DataFlag, Severity
 
 
-def _tiny_articles(n_mentions: int, n_other: int = 0) -> list[TinySearchArticle]:
+def _tiny_articles(n_mentions: int, n_other: int = 0, date: str = "2026-12-28") -> list[TinySearchArticle]:
     articles = [
         TinySearchArticle(
             title=f"Petrobras noticia {i}",
             content="PETR4 em foco",
             url=f"https://example.com/tiny/{i}",
-            date="2026-12-20",
+            date=date,
         )
         for i in range(n_mentions)
     ]
@@ -32,11 +32,16 @@ def _tiny_articles(n_mentions: int, n_other: int = 0) -> list[TinySearchArticle]
             title=f"Outra noticia {i}",
             content="mercado em geral",
             url=f"https://example.com/other/{i}",
-            date="2026-12-20",
+            date=date,
         )
         for i in range(n_other)
     ]
     return articles
+
+
+def _tiny_articles_stale(n_mentions: int, n_other: int = 0) -> list[TinySearchArticle]:
+    """TinySearch articles with mentions but all outside the 30-day freshness window."""
+    return _tiny_articles(n_mentions, n_other, date="2026-10-01")
 
 
 def _feeds_articles(n: int) -> list[FeedsArticle]:
@@ -103,7 +108,7 @@ async def _search(chain: SearchChainService, **kwargs):
 @pytest.mark.asyncio
 async def test_tinysearch_at_bar_serves_without_fallback():
     chain = _chain(
-        TinySearchResult(articles=_tiny_articles(3, 2), error=None),
+        TinySearchResult(articles=_tiny_articles(3, 5), error=None),  # 8 fresh, 3 mentions, 8 dated
         FeedsResult(articles=_feeds_articles(5), error=None),
         InfoMoneyResult(articles=_info_articles(5), error=None),
     )
@@ -112,7 +117,7 @@ async def test_tinysearch_at_bar_serves_without_fallback():
     assert result.source == "tinysearch"
     assert result.error is None
     assert result.flags == []
-    assert len(result.articles) == 5
+    assert len(result.articles) == 8
     assert all(a.source == "tinysearch" for a in result.articles)
     chain._feeds.search.assert_not_called()
     chain._infomoney.search.assert_not_called()
@@ -259,11 +264,7 @@ async def test_mentions_counted_only_in_top_10():
 async def test_macro_bar_is_one_article():
     chain = _chain(
         TinySearchResult(
-            articles=[
-                TinySearchArticle(
-                    title="Selic mantida", content="Copom", url="https://e/1"
-                )
-            ],
+            articles=_tiny_articles(8, 0),  # 8 fresh articles, dated >= 8
             error=None,
         ),
         FeedsResult(articles=_feeds_articles(3), error=None),
@@ -408,7 +409,7 @@ async def test_fatal_primary_flag_severity_preserved_when_feeds_serves():
 
 @pytest.mark.asyncio
 async def test_served_articles_are_mention_first():
-    articles = _tiny_articles(0, 1) + _tiny_articles(3) + _tiny_articles(0, 1)
+    articles = _tiny_articles(3, 5)  # 8 fresh: 3 mentions + 5 other, dated >= 8
     chain = _chain(
         TinySearchResult(articles=articles, error=None),
         FeedsResult(articles=_feeds_articles(3), error=None),
@@ -424,13 +425,16 @@ async def test_served_articles_are_mention_first():
         "Petrobras noticia 1",
         "Petrobras noticia 2",
         "Outra noticia 0",
-        "Outra noticia 0",
+        "Outra noticia 1",
+        "Outra noticia 2",
+        "Outra noticia 3",
+        "Outra noticia 4",
     ]
 
 
 @pytest.mark.asyncio
 async def test_best_candidate_articles_are_mention_first():
-    articles = _tiny_articles(0, 1) + _tiny_articles(2)
+    articles = _tiny_articles(2, 6)  # 8 fresh: 2 mentions + 6 other, dated >= 8 but mentions < bar
     chain = _chain(
         TinySearchResult(articles=articles, error=None),
         FeedsResult(articles=_feeds_articles(1), error=None),
@@ -440,7 +444,68 @@ async def test_best_candidate_articles_are_mention_first():
 
     assert result.source == "tinysearch"
     assert result.articles[0].title == "Petrobras noticia 0"
-    assert result.articles[-1].title == "Outra noticia 0"
+    assert result.articles[-1].title == "Outra noticia 5"
+
+
+@pytest.mark.asyncio
+async def test_tinysearch_stale_mentions_ok_falls_back_to_feeds():
+    """Primary has enough mentions but too few dated -> falls through to feeds, then InfoMoney if needed."""
+    chain = _chain(
+        TinySearchResult(articles=_tiny_articles_stale(3, 2), error=None),  # 3 mentions, 0 dated (< 8)
+        FeedsResult(articles=_feeds_articles(4), error=None),
+        InfoMoneyResult(articles=_info_articles(5), error=None),
+    )
+    result = await _search(chain)
+
+    assert result.source == "feeds"
+    assert result.error is None
+    assert len(result.articles) == 4
+    assert all(a.source == "feeds" for a in result.articles)
+    # TinySearch was consulted and failed freshness; feeds served without
+    # reaching InfoMoney.
+    chain._tinysearch.search.assert_awaited_once()
+    chain._infomoney.search.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_tinysearch_fresh_clears_both_bars_serves_primary():
+    """Primary clears mention bar (>=3) AND dated bar (>=8) -> serves without fallback."""
+    chain = _chain(
+        TinySearchResult(articles=_tiny_articles(3, 5), error=None),  # 3 mentions, 8 dated
+        FeedsResult(articles=_feeds_articles(5), error=None),
+        InfoMoneyResult(articles=_info_articles(5), error=None),
+    )
+    result = await _search(chain)
+
+    assert result.source == "tinysearch"
+    assert result.error is None
+    assert len(result.articles) == 8
+    assert all(a.source == "tinysearch" for a in result.articles)
+    chain._feeds.search.assert_not_called()
+    chain._infomoney.search.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_all_providers_below_bar_best_available_returned_no_empty_note():
+    """No source clears the bar -> best available still returned, no empty note."""
+    chain = _chain(
+        TinySearchResult(articles=_tiny_articles_stale(2, 3), error=None),  # 2 mentions, 0 dated
+        FeedsResult(articles=_feeds_articles(2), error=None),  # 2 mentions (< 3)
+        InfoMoneyResult(articles=_info_articles(1, 2), error=None),  # 1 mention (< 3)
+    )
+    result = await _search(chain)
+
+    assert result.articles != []  # no empty note
+    assert result.source is not None
+    assert result.error is None
+    # Best available candidate: tinysearch with 2 mentions (earliest source wins ties)
+    assert result.source == "tinysearch"
+    # Below-bar warning issued naming the served source
+    assert any(
+        f.source == "search_chain" and f.severity == Severity.WARNING
+        for f in result.flags
+    )
+    assert any("source=tinysearch" in f.message for f in result.flags)
 
 
 def test_search_chain_min_mentions_has_ge_1():
