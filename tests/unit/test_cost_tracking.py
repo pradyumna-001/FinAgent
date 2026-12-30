@@ -372,17 +372,61 @@ async def test_no_attribution_mixing_parallel_and_sequential():
     1. Parallel fan-out: two tickers via asyncio.gather, each with its own
        ticker context — verify no cross-contamination.
     2. Sequential: company agent (ticker=PETR4) then editor agent
-       (ticker=None) — verify editor does not inherit PETR4's ticker.
+       (ticker=None cleared by editor_agent_node) — verify editor does not
+       inherit PETR4's ticker.
+
+    No real database is used: ``llm_module.record_cost_line`` is patched to
+    capture the ledger kwargs, mirroring the SessionLocal-mock pattern used by
+    the other tests in this file.
     """
+    from app.agents.editor import editor_agent_node
+    from app.graph.state import create_initial_state
     from app.services import llm as llm_module
 
     recorded = []
 
-    async def fake_record_llm_call(session, **kwargs):
-        recorded.append(dict(kwargs))
-        return None
+    async def fake_record_cost_line(
+        *,
+        service: str,
+        model: str | None,
+        input_tokens: int | None,
+        output_tokens: int | None,
+        total_tokens: int | None = None,
+        status: str,
+        latency_ms: int | None,
+        request_id: str | None,
+        pipeline_run_id: str | None = None,
+        morning_note_id: str | None = None,
+        ticker: str | None = None,
+        agent: str | None = None,
+        **kwargs: object,
+    ) -> None:
+        recorded.append(
+            {
+                "service": service,
+                "model": model,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "total_tokens": total_tokens,
+                "status": status,
+                "latency_ms": latency_ms,
+                "request_id": request_id,
+                "pipeline_run_id": pipeline_run_id,
+                "morning_note_id": morning_note_id,
+                "ticker": ticker,
+                "agent": agent,
+            }
+        )
 
-    with patch.object(cost_module, "record_llm_call", new=fake_record_llm_call):
+    def make_editor_state():
+        return create_initial_state(
+            manager_id=1,
+            company_tickers=["PETR4"],
+            pipeline_run_id="run-seq",
+            morning_note_id="note-seq",
+        )
+
+    with patch.object(llm_module, "record_cost_line", new=fake_record_cost_line):
         # --- Parallel fan-out: two tickers concurrently ---
         async def call_for_ticker(ticker, agent):
             tokens = _set_context("run-parallel", "note-parallel", ticker, agent)
@@ -419,13 +463,15 @@ async def test_no_attribution_mixing_parallel_and_sequential():
         finally:
             _reset_context(tokens)
 
-        tokens = _set_context("run-seq", "note-seq", None, "editor")
+        # Editor: context still carries PETR4; editor_agent_node must clear it
+        # to None before summarize_nemotron records the ledger line.
+        tokens = _set_context("run-seq", "note-seq", "PETR4", "editor")
         try:
             with patch.object(
-                llm_module, "summarize_nemotron",
+                llm_module.client.chat.completions, "create",
                 new=AsyncMock(return_value=_fake_llm_response()),
             ):
-                await summarize_nemotron(system="s", user="editor content")
+                await editor_agent_node(make_editor_state())
         finally:
             _reset_context(tokens)
 
@@ -435,7 +481,9 @@ async def test_no_attribution_mixing_parallel_and_sequential():
         company_line = [r for r in seq_lines if r["agent"] == "company"][0]
         assert company_line["ticker"] == "PETR4"
         assert company_line["agent"] == "company"
-        # Editor call: ticker=None, agent=editor (NOT inherited PETR4)
+        # Editor call: ticker=None, agent=editor (NOT inherited PETR4).
+        # ticker=None comes from editor_agent_node clearing the context, not
+        # from the test setting it by hand.
         editor_line = [r for r in seq_lines if r["agent"] == "editor"][0]
         assert editor_line["ticker"] is None, f"Editor ticker leaked: {editor_line['ticker']}"
         assert editor_line["agent"] == "editor"
