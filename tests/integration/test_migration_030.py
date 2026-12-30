@@ -73,7 +73,7 @@ async def test_recommendations_column_exists(migrated_db_url: str) -> None:
             "SELECT is_nullable FROM information_schema.columns "
             "WHERE table_name='morning_notes' AND column_name='recommendations'",
         )
-        assert is_nullable == "YES"
+        assert is_nullable == "NO"
     finally:
         await conn.close()
 
