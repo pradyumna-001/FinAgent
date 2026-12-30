@@ -71,6 +71,11 @@ class Settings(BaseSettings):
         ge=1,
         description="Minimum ticker mentions in top 10 for a search-chain source to serve (issue #202)",
     )
+    SEARCH_CHAIN_MIN_DATED: int = Field(
+        default=8,
+        ge=1,
+        description="Minimum dated articles within 30 days in top 10 for TinySearch primary to serve (issue #202)",
+    )
     NVIDIA_BASE_URL: str = Field(default="https://integrate.api.nvidia.com/v1", description="NVIDIA base URL")
     NVIDIA_MODEL: str = Field(default="openai/gpt-oss-20b", description="Primary NVIDIA model")
     NVIDIA_FALLBACK_MODEL: str = Field(default="openai/gpt-oss-20b", description="Fallback model")
