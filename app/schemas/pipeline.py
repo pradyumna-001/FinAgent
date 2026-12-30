@@ -11,7 +11,7 @@ class TriggerRequest(BaseModel):
 
 class TriggerResponse(BaseModel):
     pipeline_run_id: UUID = Field(default_factory=uuid4)
-    morning_note_id: UUID = Field(default_factory=uuid4)
+    morning_note_id: int  # canonical MorningNote.id, same id as GET /morning-notes/{id}
     portfolio_id: int
     tickers_count: int
     status: Literal["pending"] = "pending"
