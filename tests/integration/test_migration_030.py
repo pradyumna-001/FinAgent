@@ -73,7 +73,7 @@ async def test_recommendations_column_exists(migrated_db_url: str) -> None:
             "SELECT is_nullable FROM information_schema.columns "
             "WHERE table_name='morning_notes' AND column_name='recommendations'",
         )
-        assert is_nullable == "NO"
+        assert is_nullable == "YES"
     finally:
         await conn.close()
 
@@ -169,8 +169,8 @@ async def test_old_single_ticker_notes_retain_company_id(
 
 @pytest.mark.asyncio
 @pytest.mark.serial
-async def test_company_id_still_not_null(migrated_db_url: str) -> None:
-    """company_id is still NOT NULL; Phase 4 (cutover) will drop the constraint."""
+async def test_company_id_is_nullable(migrated_db_url: str) -> None:
+    """company_id is nullable so multi-ticker notes need no single company (#204)."""
     conn = await _connect(migrated_db_url)
     try:
         is_nullable = await _fetch_scalar(
@@ -178,7 +178,7 @@ async def test_company_id_still_not_null(migrated_db_url: str) -> None:
             "SELECT is_nullable FROM information_schema.columns "
             "WHERE table_name='morning_notes' AND column_name='company_id'",
         )
-        assert is_nullable == "NO"
+        assert is_nullable == "YES"
     finally:
         await conn.close()
 
