@@ -1,7 +1,7 @@
 """add cost_ledger and model_pricing tables
 
 Revision ID: c3a7f1e9b4d2
-Revises: 9f69cebe659f
+Revises: f0441d16fcdb
 Create Date: 2026-12-22 10:00:00.000000
 
 """
@@ -67,7 +67,7 @@ def upgrade() -> None:
         sa.Column('input_tokens', sa.Integer(), nullable=True),
         sa.Column('output_tokens', sa.Integer(), nullable=True),
         sa.Column('total_tokens', sa.Integer(), nullable=True),
-        sa.Column('cost', sa.Numeric(18, 6), nullable=True),
+        sa.Column('cost', sa.Numeric(18, 10), nullable=True),
         sa.Column(
             'status',
             sa.String(length=16),
@@ -91,38 +91,6 @@ def upgrade() -> None:
     op.create_index('ix_cost_ledger_model', 'cost_ledger', ['model'])
     op.create_index('ix_cost_ledger_created_at', 'cost_ledger', ['created_at'])
     op.create_index('ix_cost_ledger_ticker_created', 'cost_ledger', ['ticker', 'created_at'])
-
-    # Seed placeholder NIM pricing (pending real NIM rate card; R$149/R$399 beta
-    # prices remain estimates until cost per run is measured).
-    op.bulk_insert(
-        sa.table(
-            'model_pricing',
-            sa.column('model', sa.String),
-            sa.column('service', sa.String),
-            sa.column('price_per_input_token', sa.Numeric),
-            sa.column('price_per_output_token', sa.Numeric),
-            sa.column('price_per_call', sa.Numeric),
-            sa.column('active', sa.Boolean),
-        ),
-        [
-            {
-                'model': 'openai/gpt-oss-20b',
-                'service': 'nvidia_nim',
-                'price_per_input_token': 0.00000015,
-                'price_per_output_token': 0.00000060,
-                'price_per_call': None,
-                'active': True,
-            },
-            {
-                'model': 'nvidia/nemotron-3-ultra',
-                'service': 'nvidia_nim',
-                'price_per_input_token': 0.00000100,
-                'price_per_output_token': 0.00000400,
-                'price_per_call': None,
-                'active': True,
-            },
-        ],
-    )
 
 
 def downgrade() -> None:

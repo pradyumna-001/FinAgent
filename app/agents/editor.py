@@ -2,7 +2,7 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from app.core.context import current_agent
+from app.core.context import current_agent, current_ticker
 from app.graph.state import AgentState
 from app.prompts.editor import EDITOR_PROMPTS
 from app.services.llm import summarize_nemotron
@@ -116,6 +116,7 @@ async def editor_agent_node(state: AgentState) -> dict:
     confidence_scores: dict[str, dict[str, float]] = {}
     morning_note_sections: list[str] = []
 
+    token_ticker = current_ticker.set(None)
     token_agent = current_agent.set("editor")
     try:
         raw_text = await summarize_nemotron(
@@ -123,6 +124,7 @@ async def editor_agent_node(state: AgentState) -> dict:
             user=user_prompt
         )
     finally:
+        current_ticker.reset(token_ticker)
         current_agent.reset(token_agent)
 
     if raw_text is None:

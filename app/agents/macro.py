@@ -2,7 +2,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 from app.core.config import settings
-from app.core.context import current_agent
+from app.core.context import current_agent, current_ticker
 from app.graph.state import AgentState, MacroOutput
 from app.prompts.macro import MACRO_PROMPTS
 from app.services.llm import summarize
@@ -110,6 +110,7 @@ async def macro_agent_node(state: AgentState) -> dict:
         top = result.articles[0]
         raw_text = f"{top.title or ''}\n\n{top.content or ''}\n{top.url or ''}"
 
+        token_ticker = current_ticker.set(None)
         token_agent = current_agent.set("macro")
         try:
             summary = await summarize(
@@ -126,6 +127,7 @@ async def macro_agent_node(state: AgentState) -> dict:
             )
             summary = top.content or ""
         finally:
+            current_ticker.reset(token_ticker)
             current_agent.reset(token_agent)
 
         if summary is None:

@@ -6,6 +6,7 @@ are verified at the object level; real GROUP BY runs against a real DB
 (separately, against the migrated schema).
 """
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -112,7 +113,7 @@ async def test_compute_cost_known_price_and_usage():
             session, "nvidia_nim", "openai/gpt-oss-20b", 100, 50
         )
     # 100 * 1.5e-7 + 50 * 6e-7 = 0.000015 + 0.000030 = 0.000045
-    assert abs(cost - 0.000045) < 1e-12
+    assert abs(float(cost) - 0.000045) < 1e-12
 
 
 @pytest.mark.asyncio
@@ -166,7 +167,7 @@ async def test_record_llm_call_captures_ledger_line():
     assert line.input_tokens == 100
     assert line.output_tokens == 50
     assert line.total_tokens == 150
-    assert abs(line.cost - 0.000045) < 1e-12
+    assert abs(float(line.cost) - 0.000045) < 1e-12
     assert line.status == "success"
     assert line.latency_ms == 120
     assert line.request_id == "req-abc-123"
@@ -198,7 +199,7 @@ async def test_summarize_happy_path_records_success_ledger_and_returns_content()
     assert line.output_tokens == 50
     assert line.latency_ms is not None
     assert line.request_id == "req-abc-123"
-    assert abs(line.cost - 0.000045) < 1e-12
+    assert abs(float(line.cost) - 0.000045) < 1e-12
     assert session.committed
 
 
@@ -254,7 +255,7 @@ async def test_summarize_primary_infra_error_records_error_then_fallback_succeed
     assert fb.status == "success"
     assert fb.ticker == "PETR4"
     assert fb.agent == "company"
-    assert abs(fb.cost - (30 * 0.00000015 + 20 * 0.00000060)) < 1e-12
+    assert abs(float(fb.cost) - (30 * 0.00000015 + 20 * 0.00000060)) < 1e-12
     assert session.committed
 
 
@@ -280,7 +281,7 @@ async def test_summarize_nemotron_records_ledger_line():
     assert line.output_tokens == 80
     assert line.status == "success"
     # 200 * 1e-6 + 80 * 4e-6 = 0.0002 + 0.00032 = 0.00052
-    assert abs(line.cost - 0.00052) < 1e-12
+    assert abs(float(line.cost) - 0.00052) < 1e-12
 
 
 @pytest.mark.asyncio
@@ -323,3 +324,118 @@ async def test_record_cost_line_best_effort_swallows_db_failure():
             input_tokens=100, output_tokens=50, status="success",
             latency_ms=10, request_id="req-x",
         )
+
+
+@pytest.mark.asyncio
+async def test_integration_exact_cost_stored_and_re_read():
+    """Integration: write a ledger line with exact Decimal cost, re-read it,
+    assert the stored value matches exactly (no float precision loss)."""
+    from decimal import Decimal
+
+    exact_cost = Decimal("0.0000000450")  # 100 * 1.5e-10 + 50 * 6e-10 = 4.5e-8
+    mock_class, session = _fake_session_class(pricing=_fake_pricing(
+        price_in=0.00000000015, price_out=0.0000000006
+    ))
+    with patch.object(cost_module, "SessionLocal", mock_class):
+        cost = await compute_cost(
+            session, "nvidia_nim", "openai/gpt-oss-20b", 100, 50
+        )
+        assert cost == exact_cost, f"Expected {exact_cost}, got {cost}"
+        await record_llm_call(
+            session,
+            pipeline_run_id="run-int",
+            morning_note_id="note-int",
+            ticker="PETR4",
+            agent="company",
+            service="nvidia_nim",
+            model="openai/gpt-oss-20b",
+            input_tokens=100,
+            output_tokens=50,
+            total_tokens=150,
+            cost=cost,
+            status="success",
+            latency_ms=42,
+            request_id="req-int-1",
+        )
+    assert len(session.added) == 1
+    line = session.added[0]
+    # Cost is stored as Decimal; re-reading must yield the exact value.
+    assert isinstance(line.cost, Decimal)
+    assert line.cost == exact_cost
+    assert line.total_tokens == 150
+
+
+@pytest.mark.asyncio
+async def test_no_attribution_mixing_parallel_and_sequential():
+    """MAJOR 4: no ticker/agent attribution mixing.
+
+    1. Parallel fan-out: two tickers via asyncio.gather, each with its own
+       ticker context — verify no cross-contamination.
+    2. Sequential: company agent (ticker=PETR4) then editor agent
+       (ticker=None) — verify editor does not inherit PETR4's ticker.
+    """
+    from app.services import llm as llm_module
+
+    recorded = []
+
+    async def fake_record_llm_call(session, **kwargs):
+        recorded.append(dict(kwargs))
+        return None
+
+    with patch.object(cost_module, "record_llm_call", new=fake_record_llm_call):
+        # --- Parallel fan-out: two tickers concurrently ---
+        async def call_for_ticker(ticker, agent):
+            tokens = _set_context("run-parallel", "note-parallel", ticker, agent)
+            try:
+                with patch.object(
+                    llm_module.client.chat.completions, "create",
+                    new=AsyncMock(return_value=_fake_llm_response()),
+                ):
+                    await summarize(system="s", user=f"content for {ticker}")
+            finally:
+                _reset_context(tokens)
+
+        await asyncio.gather(
+            call_for_ticker("PETR4", "company"),
+            call_for_ticker("VALE3", "company"),
+        )
+
+        # Verify each call recorded its own ticker, no mixing.
+        parallel_lines = [r for r in recorded if r["pipeline_run_id"] == "run-parallel"]
+        assert len(parallel_lines) == 2
+        tickers = {r["ticker"] for r in parallel_lines}
+        agents = {r["agent"] for r in parallel_lines}
+        assert tickers == {"PETR4", "VALE3"}, f"Expected {{PETR4, VALE3}}, got {tickers}"
+        assert agents == {"company"}
+
+        # --- Sequential: company (ticker=PETR4) then editor (ticker=None) ---
+        tokens = _set_context("run-seq", "note-seq", "PETR4", "company")
+        try:
+            with patch.object(
+                llm_module.client.chat.completions, "create",
+                new=AsyncMock(return_value=_fake_llm_response()),
+            ):
+                await summarize(system="s", user="company content")
+        finally:
+            _reset_context(tokens)
+
+        tokens = _set_context("run-seq", "note-seq", None, "editor")
+        try:
+            with patch.object(
+                llm_module, "summarize_nemotron",
+                new=AsyncMock(return_value=_fake_llm_response()),
+            ):
+                await summarize_nemotron(system="s", user="editor content")
+        finally:
+            _reset_context(tokens)
+
+        seq_lines = [r for r in recorded if r["pipeline_run_id"] == "run-seq"]
+        assert len(seq_lines) == 2
+        # Company call: ticker=PETR4, agent=company
+        company_line = [r for r in seq_lines if r["agent"] == "company"][0]
+        assert company_line["ticker"] == "PETR4"
+        assert company_line["agent"] == "company"
+        # Editor call: ticker=None, agent=editor (NOT inherited PETR4)
+        editor_line = [r for r in seq_lines if r["agent"] == "editor"][0]
+        assert editor_line["ticker"] is None, f"Editor ticker leaked: {editor_line['ticker']}"
+        assert editor_line["agent"] == "editor"

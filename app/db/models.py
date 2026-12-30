@@ -206,7 +206,7 @@ class CostLedger(Base):
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    cost: Mapped[float | None] = mapped_column(Numeric(18, 6), nullable=True)
+    cost: Mapped[float | None] = mapped_column(Numeric(18, 10), nullable=True)
     status: Mapped[str] = mapped_column(
         String(16),
         CheckConstraint("status IN ('success', 'error')", name="ck_cost_ledger_status"),
