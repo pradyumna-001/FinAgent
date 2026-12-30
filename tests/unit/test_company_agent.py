@@ -6,7 +6,7 @@ import pytest
 
 from app.agents.company import company_agent_node
 from app.graph.state import DataFlag, create_initial_state
-from app.services.tinysearch import TinySearchArticle, TinySearchResult
+from app.services.search_chain import SearchArticle, SearchChainResult
 from app.utils.flags import Severity
 
 
@@ -21,35 +21,75 @@ def make_state():
     return state
 
 
-def _tavily_result(articles=None, error=None):
-    return TinySearchResult(articles=articles or [], error=error)
+def _chain_result(articles=None, error=None, source="tinysearch", flags=None):
+    return SearchChainResult(
+        articles=articles or [], source=source, error=error, flags=flags or []
+    )
 
 
 @pytest.mark.asyncio
-async def test_company_agent_no_key():
-    from app.services.tinysearch import TinySearchConfigError
-    with patch("app.agents.company.TinySearchService", side_effect=TinySearchConfigError("TINYSEARCH_API_KEY missing or empty")):
+async def test_company_agent_chain_failure():
+    # No source in the chain served (e.g. TinySearch key missing and
+    # fallbacks empty): agent fails visible with every flag preserved.
+    flags = [
+        DataFlag(
+            source="tinysearch",
+            severity=Severity.WARNING,
+            message="TinySearch unavailable (TINYSEARCH_API_KEY missing or empty); falling back to feeds",
+        )
+    ]
+    error = DataFlag(
+        source="search_chain",
+        severity=Severity.WARNING,
+        message="search_chain no source served ticker=PETR4 attempts=tinysearch=unavailable,feeds=0,infomoney=0",
+    )
+    result = _chain_result(error=error, source=None, flags=flags)
+    with patch("app.agents.company.SearchChainService") as MockService:
+        MockService.return_value.search = AsyncMock(return_value=result)
         state = make_state()
-        result = await company_agent_node(state)
+        res = await company_agent_node(state)
 
-    assert result["company_events"]["PETR4"] == []
-    flag = result["flags"][-1]
-    assert isinstance(flag, DataFlag)
-    assert flag.source == "tinysearch"
-    assert flag.severity == Severity.FATAL
-    assert isinstance(result["data_freshness"]["PETR4"], datetime)
+    assert res["company_events"]["PETR4"] == []
+    assert [f.source for f in res["flags"]] == ["tinysearch", "search_chain"]
+    assert isinstance(res["data_freshness"]["PETR4"], datetime)
+
+
+@pytest.mark.asyncio
+async def test_company_agent_fallback_source_flag():
+    article = SearchArticle(
+        title="PETR4 earnings Q3",
+        content="Petrobras reported record earnings...",
+        url="https://infomoney.com.br/petr4",
+        source="feeds",
+    )
+    flags = [
+        DataFlag(
+            source="search_chain",
+            severity=Severity.INFO,
+            message="search_chain served ticker=PETR4 source=feeds mentions=4 bar=3",
+        )
+    ]
+    result = _chain_result(articles=[article], source="feeds", flags=flags)
+    with patch("app.agents.company.SearchChainService") as MockService:
+        MockService.return_value.search = AsyncMock(return_value=result)
+        with patch("app.agents.company.summarize", new=AsyncMock(return_value="Resumo.")):
+            res = await company_agent_node(make_state())
+
+    assert len(res["company_events"]["PETR4"]) == 1
+    assert res["flags"][0].source == "search_chain"
+    assert res["flags"][0].severity == Severity.INFO
 
 
 @pytest.mark.asyncio
 async def test_company_agent_llm_none():
-    article = TinySearchArticle(
+    article = SearchArticle(
         title="PETR4 earnings Q3",
         content="Petrobras reported record earnings...",
         url="https://infomoney.com.br/petr4",
     )
-    result = _tavily_result(articles=[article])
+    result = _chain_result(articles=[article])
 
-    with patch("app.agents.company.TinySearchService") as MockService:
+    with patch("app.agents.company.SearchChainService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         with patch("app.agents.company.summarize", new=AsyncMock(return_value=None)):
             state = make_state()
@@ -65,14 +105,14 @@ async def test_company_agent_llm_none():
 
 @pytest.mark.asyncio
 async def test_company_agent_happy_path():
-    article = TinySearchArticle(
+    article = SearchArticle(
         title="PETR4 earnings Q3",
         content="Petrobras reported record earnings...",
         url="https://infomoney.com.br/petr4",
     )
-    result = _tavily_result(articles=[article])
+    result = _chain_result(articles=[article])
 
-    with patch("app.agents.company.TinySearchService") as MockService:
+    with patch("app.agents.company.SearchChainService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         with patch("app.agents.company.summarize", new=AsyncMock(return_value="Resumo de earnings da Petrobras.")):
             state = make_state()
@@ -88,11 +128,11 @@ async def test_company_agent_happy_path():
 
 
 @pytest.mark.asyncio
-async def test_company_agent_tavily_service_error():
-    error = DataFlag(source="tinysearch", severity=Severity.WARNING, message="TinySearch request error: network down")
-    result = _tavily_result(error=error)
+async def test_company_agent_chain_error():
+    error = DataFlag(source="search_chain", severity=Severity.WARNING, message="search_chain no source served ticker=PETR4")
+    result = _chain_result(error=error, source=None)
 
-    with patch("app.agents.company.TinySearchService") as MockService:
+    with patch("app.agents.company.SearchChainService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         state = make_state()
         res = await company_agent_node(state)
@@ -100,15 +140,15 @@ async def test_company_agent_tavily_service_error():
     assert res["company_events"]["PETR4"] == []
     flag = res["flags"][-1]
     assert isinstance(flag, DataFlag)
-    assert flag.source == "tinysearch"
+    assert flag.source == "search_chain"
     assert flag.severity == Severity.WARNING
 
 
 @pytest.mark.asyncio
 async def test_company_agent_logs_entry(caplog):
     with caplog.at_level(logging.INFO, logger="app.agents.company"):
-        with patch("app.agents.company.TinySearchService") as MockService:
-            MockService.return_value.search = AsyncMock(return_value=_tavily_result())
+        with patch("app.agents.company.SearchChainService") as MockService:
+            MockService.return_value.search = AsyncMock(return_value=_chain_result())
             await company_agent_node(make_state())
     records = [r for r in caplog.records if r.name == "app.agents.company"]
     assert len(records) >= 1

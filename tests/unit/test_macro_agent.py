@@ -6,7 +6,7 @@ import pytest
 
 from app.agents.macro import macro_agent_node
 from app.graph.state import DataFlag, create_initial_state
-from app.services.tinysearch import TinySearchArticle, TinySearchResult
+from app.services.search_chain import SearchArticle, SearchChainResult
 
 
 def make_state():
@@ -18,20 +18,22 @@ def make_state():
     )
 
 
-def _tavily_result(articles=None, error=None):
-    return TinySearchResult(articles=articles or [], error=error)
+def _chain_result(articles=None, error=None, source="tinysearch", flags=None):
+    return SearchChainResult(
+        articles=articles or [], source=source, error=error, flags=flags or []
+    )
 
 
 @pytest.mark.asyncio
 async def test_macro_agent_happy_path():
-    article = TinySearchArticle(
+    article = SearchArticle(
         title="Brazil macro outlook",
         content="Inflation slowed to 3.2%…",
         url="https://example.com/macro",
     )
-    result = _tavily_result(articles=[article])
+    result = _chain_result(articles=[article])
 
-    with patch("app.agents.macro.TinySearchService") as MockService:
+    with patch("app.agents.macro.SearchChainService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         with patch("app.agents.macro.summarize", new=AsyncMock(return_value="Resumo macro de alta confiança.")):
             state = make_state()
@@ -47,12 +49,12 @@ async def test_macro_agent_happy_path():
 
 
 @pytest.mark.asyncio
-async def test_macro_agent_tavily_failure():
+async def test_macro_agent_chain_failure():
     from app.utils.flags import Severity
-    error = DataFlag(source="tinysearch", severity=Severity.WARNING, message="TinySearch request error: network down")
-    result = _tavily_result(error=error)
+    error = DataFlag(source="search_chain", severity=Severity.WARNING, message="search_chain no source served ticker=None")
+    result = _chain_result(error=error, source=None)
 
-    with patch("app.agents.macro.TinySearchService") as MockService:
+    with patch("app.agents.macro.SearchChainService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         state = make_state()
         res = await macro_agent_node(state)
@@ -60,34 +62,45 @@ async def test_macro_agent_tavily_failure():
     assert res["macro_context"]["global"] is None
     flag = res["flags"][-1]
     assert isinstance(flag, DataFlag)
-    assert flag.source == "tinysearch"
+    assert flag.source == "search_chain"
     assert isinstance(res["data_freshness"]["macro"], datetime)
 
 
 @pytest.mark.asyncio
-async def test_macro_agent_tavily_config_error():
-    from app.services.tinysearch import TinySearchConfigError
-    with patch("app.agents.macro.TinySearchService", side_effect=TinySearchConfigError("TINYSEARCH_API_KEY missing or empty")):
+async def test_macro_agent_chain_config_failure():
+    from app.utils.flags import Severity
+    flags = [
+        DataFlag(
+            source="tinysearch",
+            severity=Severity.WARNING,
+            message="TinySearch unavailable (TINYSEARCH_API_KEY missing or empty); falling back to feeds",
+        )
+    ]
+    error = DataFlag(
+        source="search_chain",
+        severity=Severity.WARNING,
+        message="search_chain no source served ticker=None attempts=tinysearch=unavailable,feeds=0,infomoney=0",
+    )
+    result = _chain_result(error=error, source=None, flags=flags)
+    with patch("app.agents.macro.SearchChainService") as MockService:
+        MockService.return_value.search = AsyncMock(return_value=result)
         state = make_state()
         res = await macro_agent_node(state)
 
     assert res["macro_context"]["global"] is None
-    flag = res["flags"][-1]
-    assert isinstance(flag, DataFlag)
-    assert flag.source == "tinysearch"
-    assert flag.severity.value == "fatal"
+    assert [f.source for f in res["flags"]] == ["tinysearch", "search_chain"]
 
 
 @pytest.mark.asyncio
 async def test_macro_agent_llm_none():
-    article = TinySearchArticle(
+    article = SearchArticle(
         title="Brazil macro outlook",
         content="Inflation slowed …",
         url="https://example.com/macro",
     )
-    result = _tavily_result(articles=[article])
+    result = _chain_result(articles=[article])
 
-    with patch("app.agents.macro.TinySearchService") as MockService:
+    with patch("app.agents.macro.SearchChainService") as MockService:
         MockService.return_value.search = AsyncMock(return_value=result)
         with patch("app.agents.macro.summarize", new=AsyncMock(return_value=None)):
             state = make_state()
@@ -103,8 +116,8 @@ async def test_macro_agent_llm_none():
 @pytest.mark.asyncio
 async def test_macro_agent_logs_entry(caplog):
     with caplog.at_level(logging.INFO, logger="app.agents.macro"):
-        with patch("app.agents.macro.TinySearchService") as MockService:
-            MockService.return_value.search = AsyncMock(return_value=_tavily_result())
+        with patch("app.agents.macro.SearchChainService") as MockService:
+            MockService.return_value.search = AsyncMock(return_value=_chain_result())
             await macro_agent_node(make_state())
     records = [r for r in caplog.records if r.name == "app.agents.macro"]
     assert len(records) >= 1
