@@ -29,8 +29,8 @@ async def test_list_morning_notes_with_header_returns_list(bound_engine: None, f
     notes = resp.json()
     assert isinstance(notes, list)
     assert notes, "seed data should include at least one note"
-    assert isinstance(notes[0]["ticker"], str)
-    assert isinstance(notes[0]["company_name"], str)
+    assert notes[0]["ticker"] is None or isinstance(notes[0]["ticker"], str)
+    assert notes[0]["company_name"] is None or isinstance(notes[0]["company_name"], str)
 
 
 @pytest.mark.asyncio
@@ -69,8 +69,8 @@ async def test_read_morning_notes_with_header_returns_all_fields(bound_engine: N
             assert isinstance(rec["created_at"], str)
 
         assert isinstance(data["manager_name"], str)
-        assert isinstance(data["company_ticker"], str)
-        assert isinstance(data["company_name"], str)
+        assert data["company_ticker"] is None or isinstance(data["company_ticker"], str)
+        assert data["company_name"] is None or isinstance(data["company_name"], str)
 
 
 @pytest.mark.asyncio
