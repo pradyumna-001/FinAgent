@@ -49,7 +49,7 @@ WHERE sub.morning_note_id = mn.id
 
 
 @pytest.mark.serial
-async def test_rls_filters_by_manager_id(finagent_app_role: str) -> None:
+async def test_rls_filters_by_manager_id(finagent_app_role: str, clean_db) -> None:
     conn = await _connect_as_role(finagent_app_role)
     try:
         await _set_manager_id(conn, "2")
