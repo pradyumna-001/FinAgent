@@ -33,7 +33,7 @@ async def test_trigger_portfolio_returns_202_with_tickers_count(bound_engine, fi
     assert "pipeline_run_id" in body
     assert "morning_note_id" in body
     assert len(body["pipeline_run_id"]) == 36
-    assert len(body["morning_note_id"]) == 36
+    assert isinstance(body["morning_note_id"], int)
 
     assert response.headers["x-pipeline-run-id"] == body["pipeline_run_id"]
 
