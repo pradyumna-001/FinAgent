@@ -26,7 +26,18 @@ async def test_trigger_returns_202_with_ids(bound_engine: None, finagent_app_rol
     body = resp.json()
     assert resp.headers["x-pipeline-run-id"] == body["pipeline_run_id"]
     assert body["status"] == "pending"
-    assert len(body["morning_note_id"]) == 36
+    # Canonical id: the same integer id the detail/stream routes expect (#204).
+    assert isinstance(body["morning_note_id"], int)
+
+    # Round trip: the returned id resolves on the detail route immediately.
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        detail = await client.get(
+            f"/morning-notes/{body['morning_note_id']}",
+            headers={"Authorization": f"Bearer {_make_token(2)}"},
+        )
+    assert detail.status_code == 200
+    assert detail.json()["id"] == body["morning_note_id"]
 
 
 @pytest.mark.asyncio
